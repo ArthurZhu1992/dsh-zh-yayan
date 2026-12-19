@@ -1,0 +1,279 @@
+{
+  "source": "synthetic: English-dominant reasoning samples (synthetic dataset, no real session data)",
+  "note": "Synthetic regression corpus for the language detector. All samples are written for testing and contain no real session, user or environment data.",
+  "items": [
+    {
+      "turn": 1,
+      "step": 1,
+      "seq": 100,
+      "expected": "en",
+      "text": "Let me check the config file first."
+    },
+    {
+      "turn": 2,
+      "step": 1,
+      "seq": 101,
+      "expected": "en",
+      "text": "The user asks to inspect the repository structure."
+    },
+    {
+      "turn": 3,
+      "step": 1,
+      "seq": 102,
+      "expected": "en",
+      "text": "The task is to update the provider options and rerun the tests."
+    },
+    {
+      "turn": 4,
+      "step": 1,
+      "seq": 103,
+      "expected": "en",
+      "text": "Now I need to read the package manifest."
+    },
+    {
+      "turn": 5,
+      "step": 1,
+      "seq": 104,
+      "expected": "en",
+      "text": "We should compare both versions before editing anything."
+    },
+    {
+      "turn": 6,
+      "step": 1,
+      "seq": 105,
+      "expected": "en",
+      "text": "First, look at the settings panel code and find the save handler."
+    },
+    {
+      "turn": 7,
+      "step": 1,
+      "seq": 106,
+      "expected": "en",
+      "text": "I think the bug is in the validation step."
+    },
+    {
+      "turn": 8,
+      "step": 1,
+      "seq": 107,
+      "expected": "en",
+      "text": "Let me search for all callers of this function."
+    },
+    {
+      "turn": 9,
+      "step": 1,
+      "seq": 108,
+      "expected": "en",
+      "text": "Next, run the test suite and check for failures."
+    },
+    {
+      "turn": 10,
+      "step": 1,
+      "seq": 109,
+      "expected": "en",
+      "text": "The user wants a short summary of the changes."
+    },
+    {
+      "turn": 11,
+      "step": 1,
+      "seq": 110,
+      "expected": "en",
+      "text": "We need to find where the configuration is loaded."
+    },
+    {
+      "turn": 12,
+      "step": 1,
+      "seq": 111,
+      "expected": "en",
+      "text": "There are two possible approaches here; pick the simpler one."
+    },
+    {
+      "turn": 13,
+      "step": 1,
+      "seq": 112,
+      "expected": "en",
+      "text": "Check whether the dependency is already installed."
+    },
+    {
+      "turn": 14,
+      "step": 1,
+      "seq": 113,
+      "expected": "en",
+      "text": "Let me open the main entry file and inspect its exports."
+    },
+    {
+      "turn": 15,
+      "step": 1,
+      "seq": 114,
+      "expected": "en",
+      "text": "The previous tool result shows the file does not exist."
+    },
+    {
+      "turn": 16,
+      "step": 1,
+      "seq": 115,
+      "expected": "en",
+      "text": "We should verify the version number before publishing."
+    },
+    {
+      "turn": 17,
+      "step": 1,
+      "seq": 116,
+      "expected": "en",
+      "text": "Now update the changelog entry for this release."
+    },
+    {
+      "turn": 18,
+      "step": 1,
+      "seq": 117,
+      "expected": "en",
+      "text": "I need to confirm the branch is clean."
+    },
+    {
+      "turn": 19,
+      "step": 1,
+      "seq": 118,
+      "expected": "en",
+      "text": "The user mentioned 张衡 earlier; do not confuse the two sessions."
+    },
+    {
+      "turn": 20,
+      "step": 1,
+      "seq": 119,
+      "expected": "en",
+      "text": "Let me look at the git status output again."
+    },
+    {
+      "turn": 21,
+      "step": 1,
+      "seq": 120,
+      "expected": "en",
+      "text": "This function returns a promise, so await it properly."
+    },
+    {
+      "turn": 22,
+      "step": 1,
+      "seq": 121,
+      "expected": "en",
+      "text": "The documentation says the option is optional."
+    },
+    {
+      "turn": 23,
+      "step": 1,
+      "seq": 122,
+      "expected": "en",
+      "text": "We can likely reuse the existing helper."
+    },
+    {
+      "turn": 24,
+      "step": 1,
+      "seq": 123,
+      "expected": "en",
+      "text": "Let me inspect the lockfile to see the resolved version."
+    },
+    {
+      "turn": 25,
+      "step": 1,
+      "seq": 124,
+      "expected": "en",
+      "text": "The test failed because the expected string changed."
+    },
+    {
+      "turn": 26,
+      "step": 1,
+      "seq": 125,
+      "expected": "en",
+      "text": "Now I will write a small patch to fix the typo."
+    },
+    {
+      "turn": 27,
+      "step": 1,
+      "seq": 126,
+      "expected": "en",
+      "text": "Check the error message carefully before guessing."
+    },
+    {
+      "turn": 28,
+      "step": 1,
+      "seq": 127,
+      "expected": "en",
+      "text": "There is no matching record in the cache."
+    },
+    {
+      "turn": 29,
+      "step": 1,
+      "seq": 128,
+      "expected": "en",
+      "text": "The user asked for Chinese descriptions in the plugin page."
+    },
+    {
+      "turn": 30,
+      "step": 1,
+      "seq": 129,
+      "expected": "en",
+      "text": "Let me find the locale files and update both of them."
+    },
+    {
+      "turn": 31,
+      "step": 1,
+      "seq": 130,
+      "expected": "en",
+      "text": "We need to keep the original title unchanged."
+    },
+    {
+      "turn": 32,
+      "step": 1,
+      "seq": 131,
+      "expected": "en",
+      "text": "The schema rejects unknown values, so fall back to the default."
+    },
+    {
+      "turn": 33,
+      "step": 1,
+      "seq": 132,
+      "expected": "en",
+      "text": "Run the self test again after the edit."
+    },
+    {
+      "turn": 34,
+      "step": 1,
+      "seq": 133,
+      "expected": "en",
+      "text": "I should look at the remote branch before pushing."
+    },
+    {
+      "turn": 35,
+      "step": 1,
+      "seq": 134,
+      "expected": "en",
+      "text": "The release notes should mention the new behaviour."
+    },
+    {
+      "turn": 36,
+      "step": 1,
+      "seq": 135,
+      "expected": "en",
+      "text": "Let me confirm the package name and version."
+    },
+    {
+      "turn": 37,
+      "step": 1,
+      "seq": 136,
+      "expected": "en",
+      "text": "This looks like a stale cache entry; refresh it."
+    },
+    {
+      "turn": 38,
+      "step": 1,
+      "seq": 137,
+      "expected": "en",
+      "text": "We are done with the analysis; next step is implementation."
+    },
+    {
+      "turn": 39,
+      "step": 1,
+      "seq": 138,
+      "expected": "en",
+      "text": "The final check passed with zero failures."
+    }
+  ]
+}

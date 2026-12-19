@@ -1,15 +1,33 @@
 # Changelog
 
-本文件记录 dsh-zh-yayan 的对外版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/) 与 [VERSIONING.md](./VERSIONING.md)。
+本文件记录 dsh-zh-yayan 的对外版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
 **1.0.0 是本仓库的市场首发版本。** 开发期曾打过 2.x / 3.x 快照 tag（一天内多次迭代），它们从未对外发布，对应的 tag 与 Release 已删除归档；旧 commit 仍保留在 git 历史中，本文件以附录形式保留其记录。对外只认 1.0.0 及之后的正式版本。
 
-## [Unreleased]
+## [1.2.0] - 2026-12-20
 
-### 文档 / Docs
+### Added / 新增
+- `llm/stream` 尾部临时提醒：克隆主循环请求，在 messages 末尾临时追加一条 user 便签（不进 session 日志 / UI / 历史，不产生 runtime-context 快照）；`Symbol.for('dsh.zh-yayan.injectSkip')` + `AsyncLocalStorage` 防重入，其它监听器见标记应直接 `next()`。
+- 由 `session/event` 驱动的 per-session tracker：detector v2（剥代码/URL/路径，词级汉字占比 <0.30 判 en）+ 上一步为英文才追加【语言纠正】；每 turn ≤ `maxPerTurn`（默认 3，运行时钳制 0–50）；连续英文隔步（gap=2）；新 turn 重置；中文清零；只对带 `sessionId` 且 `purpose` 为空的主循环请求生效。
+- 失败路径 fail-open：`ctx.llm` 不可用或调用抛错 → 原样 `next()`。
+- 可选的 `traceFile` 注入轨迹（JSONL，仅排查用）。
+- 配置 `trailingNeutral: 'short' | 'full' | 'off'`（默认 `short`）：压缩中性便签 26 字 ≈17 tokens / 完整 59 字 ≈46 tokens / 中文期不贴、仅英文时纠正；非法值回退 `short`。`trailingReminder: 'stream' | 'off'` 可整体关闭尾部注入（只保留 system 强段落）。
+- 导出 `Config`（schemastery）：`trailingReminder` / `trailingNeutral` / `maxPerTurn` 三个 `.volatile()` 热偏好字段，运行时读 `.get()`；旧配置 `enabled: false` 仍兼容读取为软关闭，但已不在 schema/UI 中。
+- 浏览器端设置面板 `client.js`：手写 ES module 注册到 `window.__ModuleLoader__`；`dsh.client` 元数据、`exports["./client"]`；使用宿主 primitives（`Button` / `Input` / `Switch`）；注册槽位 `settings.plugin.item`、`plugins.bundle.config`、`plugins.row.config`。
+- 依赖声明 `@deepseek-ai/schemastery ^3.18.1`；`engines.dsh`: `>=0.3.0-rc.3 <0.4.0-0`，`engines.node`: `>=22.15`。
 
-- README 首屏新增「结果（可复现，n=80）」表：无插件 28.0% → v1.0.0 5.4% → **v1.1.2 0/80**，并标注 long 类未单独重测。
-- 新增 `docs/WHY-FIRST-SENTENCE.md`：为什么把判据定在「第一句」，含首句决定整段的因果数据、锚分层实测、三次失败（黑名单必漏 / 样本时效 / 判定脚本 marker 漏判）与边界说明。
+### Changed / 变更
+- 固定 system section `zh-yayan:strong@10250`（压缩强段落 123 字 ≈93 tokens/请求）保留不变。
+- 机制精简为「固定强段 + 尾部临时便签 + 按需语言纠正」；移除早期五通道注入与 runtime-context 快照方案；detector v2 判据保留（阈值 0.30）。
+- 设置面板与 `Config` schema 移除 `enabled` 开关：与插件管理页运行开关重复，启停统一由插件页负责。
+- `tools/selftest.mjs` 37 项（含合成回归语料 fixtures）。
+
+### Fixed / 修复
+- 设置面板一直显示「正在加载设置…」：改为纯命名导出（导出 `Config`），Host settings 才能识别（`Config.listConfigs` → `status: schema`）；`unavailable` 状态不再落入 loading 分支。
+- 设置面板底部「放弃 / 保存」按钮文字丢失：改为 `children: '放弃' / '保存'`。
+
+### Compatibility / 兼容性
+- 运行要求 DSH `>=0.3.0-rc.3 <0.4.0-0`、Node `>=22.15`；`inject: ['systemPrompt', 'llm']`。
 
 ## [1.1.2] — 2026-11-19
 

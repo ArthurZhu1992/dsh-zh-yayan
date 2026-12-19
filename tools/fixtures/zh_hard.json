@@ -1,0 +1,76 @@
+{
+  "source": "synthetic: Chinese-dominant reasoning samples with heavy code/identifier noise",
+  "note": "Synthetic regression corpus for the language detector. All samples are written for testing and contain no real session, user or environment data.",
+  "items": [
+    {
+      "turn": 1,
+      "step": 1,
+      "seq": 200,
+      "expected": "zh",
+      "text": "需要读 references/plugin-development.md 或 composition-reference，确认 pnpm 认为 \"Already up to date\" 时 profile 里还是旧内容。检查 `isEnglishThinking` 与 `renderContextSections` 的行为。\n```js\nconst zhScore = han / (han + enWords);\n```\n然后再下判断。"
+    },
+    {
+      "turn": 2,
+      "step": 1,
+      "seq": 201,
+      "expected": "zh",
+      "text": "先看 README.md 里的安装说明，再对照 package.json 的 dependencies 和 engines 字段，确认版本要求。"
+    },
+    {
+      "turn": 3,
+      "step": 1,
+      "seq": 202,
+      "expected": "zh",
+      "text": "参考 https://example.com/docs/guide 里的配置示例，把 trailingNeutral 设为 short，然后运行 npm test。"
+    },
+    {
+      "turn": 4,
+      "step": 1,
+      "seq": 203,
+      "expected": "zh",
+      "text": "检查一下 profile 的 node_modules 目录：如果 dsh-zh-yayan 已存在，就直接更新，不要再重复安装。"
+    },
+    {
+      "turn": 5,
+      "step": 1,
+      "seq": 204,
+      "expected": "zh",
+      "text": "让 `ctx.configForms.get(\"dsh-zh-yayan\")` 返回快照，用 React.useState 保存它，再在 onChange 里更新 draft。"
+    },
+    {
+      "turn": 6,
+      "step": 1,
+      "seq": 205,
+      "expected": "zh",
+      "text": "这段代码在 C:\\Users\\example\\project\\index.js 里，先搜索 `export default` 和 `module.exports` 的区别。"
+    },
+    {
+      "turn": 7,
+      "step": 1,
+      "seq": 206,
+      "expected": "zh",
+      "text": "把 `Config` 改成命名导出（export const Config = z.object(...)），这样 Host settings 才能识别它。"
+    },
+    {
+      "turn": 8,
+      "step": 1,
+      "seq": 207,
+      "expected": "zh",
+      "text": "运行 git status --short，确认没有未跟踪文件，再执行 git add -A 和 git commit。"
+    },
+    {
+      "turn": 9,
+      "step": 1,
+      "seq": 208,
+      "expected": "zh",
+      "text": "工具返回的结果是：\"error: cannot find module schemastery\"，需要先执行 npm install 再重试。"
+    },
+    {
+      "turn": 10,
+      "step": 1,
+      "seq": 209,
+      "expected": "zh",
+      "text": "读完英文文档之后，仍然要用简体中文思考；代码、路径、报错原文可以保留。"
+    }
+  ]
+}

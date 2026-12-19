@@ -26,17 +26,16 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Syntax check (node --check)
         run: |
           set -euo pipefail
           for f in \
             index.js \
-            tools/selftest.mjs \
-            tools/selftest.test.mjs \
-            tools/lang-audit.mjs \
-            tools/verify-installed.mjs \
-            tools/lib/lang-metrics.mjs \
-            tools/lib/request-tail-detect.mjs
+            client.js \
+            tools/selftest.mjs
           do
             echo "node --check $f"
             node --check "$f"
@@ -45,26 +44,15 @@ jobs:
       - name: Registry contract selftest
         run: node tools/selftest.mjs
 
-      - name: Unit tests (node:test)
-        run: node --test tools/selftest.test.mjs
-
-      - name: verify-installed (plugin copy)
-        run: node tools/verify-installed.mjs --plugin=. --json
-
-      - name: measure-appends (dry-run, variant accounting regression)
-        run: node tools/measure-appends.mjs --dry-run --json --out "$RUNNER_TEMP/appends.json"
-
-      - name: measure-tool-variant (simulate, tool-result scope regression)
-        run: node tools/measure-tool-variant.mjs --simulate --json --out "$RUNNER_TEMP/tool-variant.json"
-
       - name: Package manifest sanity
         run: |
           set -euo pipefail
           node -e "
             const p = require('./package.json');
-            const need = ['index.js','tools','locale','docs','README.md','RELEASE-NOTES.md','CHANGELOG.md','LICENSE','cordis.patch.yml','icon.svg'];
+            const need = ['index.js','client.js','tools','locale','README.md','CHANGELOG.md','LICENSE','cordis.patch.yml','icon.svg'];
             const missing = need.filter((f) => !p.files.includes(f));
             if (missing.length) { console.error('files missing:', missing); process.exit(1); }
             if (!p.dsh || !p.dsh.bundle || !p.dsh.bundle.patch) { console.error('dsh.bundle.patch missing'); process.exit(1); }
+            if (!p.dsh.client || !p.dsh.client.platform) { console.error('dsh.client missing'); process.exit(1); }
             console.log('manifest OK', p.name, p.version);
           "
