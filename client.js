@@ -28,11 +28,6 @@ window.__ModuleLoader__.load({
       '.zy-status{opacity:.72;font-size:12px;margin-right:auto}',
       '.zy-err{color:#e5484d;font-size:12px;margin-right:auto}',
       '.zy-summary{opacity:.85;font-size:13px}',
-      '.zy-card{list-style:none;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:10px;padding:10px 12px;margin:6px 0}',
-      '.zy-card-head{display:flex;align-items:center;justify-content:space-between;width:100%;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:left}',
-      '.zy-card-name{font-weight:600;display:block}',
-      '.zy-card-desc{opacity:.68;font-size:12px;display:block;margin-top:2px}',
-      '.zy-card-body{margin-top:10px}',
       '.zy-badge{font-size:11px;opacity:.6;border:1px solid color-mix(in srgb,currentColor 22%,transparent);border-radius:999px;padding:1px 8px;white-space:nowrap}',
     ].join('\n');
 
@@ -120,30 +115,16 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function makeCard(ctx) {
-      const Panel = makePanel(ctx);
-      return function SettingsCard() {
-        const [open, setOpen] = React.useState(false);
-        return h('li', { className: 'zy-card', 'data-open': open },
-          h('button', { type: 'button', className: 'zy-card-head', 'aria-expanded': open, onClick: () => setOpen(o => !o) },
-            h('span', null, h('span', { className: 'zy-card-name' }, 'dsh-zh-yayan'), h('span', { className: 'zy-card-desc' }, '固定强段落 + 每请求临时提醒（short / full / off）+ 英文时按需纠正')),
-            h('span', { 'aria-hidden': true }, open ? '▾' : '▸')),
-          h('div', { className: 'zy-card-body', hidden: !open }, open ? h(Panel, { view: 'page' }) : null));
-      };
-    }
-
     return {
       inject: ['slots', 'configForms'],
       apply(ctx) {
         try {
           const Panel = makePanel(ctx);
-          const Card = makeCard(ctx);
           const style = document.createElement('style');
           style.setAttribute('data-dsh-zh-yayan', '');
           style.textContent = CSS;
           document.head.appendChild(style);
           ctx.effect(() => () => { try { style.remove(); } catch (e) {} });
-          try { ctx.slots.inject('settings.plugin.item', () => ctx.slots.register({ name: 'settings.plugin.item', key: NS }, () => h(Card))); } catch (e) {}
           try { ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', key: NS }, props => h(Panel, { view: props && props.view }))); } catch (e) {}
           try { ctx.slots.inject('plugins.row.config', () => ctx.slots.register({ name: 'plugins.row.config', key: NS + '#' + NS }, props => h(Panel, { view: props && props.view }))); } catch (e) {}
         } catch (e) { try { console.error('[dsh-zh-yayan client]', e); } catch (_) {} }
