@@ -1,4 +1,4 @@
-// dsh-zh-yayan 1.2.0 自测：node tools/selftest.mjs
+// dsh-zh-yayan 1.2.1 自测：node tools/selftest.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +15,7 @@ function check(label, fn) {
   catch (e) { failed += 1; console.error('FAIL - ' + label + '\n   ' + String(e && e.message || e)); }
 }
 
-check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.0'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
+check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.1'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
 check('文本：STRONG/TRAILING/CORRECTION 均含关键判据且长度合理', () => {
   assert.ok(STRONG_TEXT.includes('全程用简体中文')); assert.ok(STRONG_TEXT.includes('reasoning'));
   assert.ok(TRAILING_TEXT.includes('全程用简体中文')); assert.ok(TRAILING_TEXT.includes('reasoning'));

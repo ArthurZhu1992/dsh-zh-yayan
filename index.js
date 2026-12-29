@@ -1,5 +1,5 @@
 /**
- * dsh-zh-yayan 1.2.0 — 固定 system 强段落 + llm/stream 尾部临时提醒（不进 session/UI/历史）+ 按需【语言纠正】。
+ * dsh-zh-yayan 1.2.1 — 固定 system 强段落 + llm/stream 尾部临时提醒（不进 session/UI/历史）+ 按需【语言纠正】。
  *
  * 结构：
  *   - 固定层：system section zh-yayan:strong@10250（压缩强段落 STRONG_TEXT，123 字，≈93 tokens/请求，固定不变）。
@@ -27,7 +27,7 @@ import z from '@deepseek-ai/schemastery';
 
 export const name = 'zh-yayan';
 export const inject = ['systemPrompt', 'llm'];
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 
 /** 克隆请求上的防重入标记（其它插件据此跳过二次处理/统计）。 */
 export const ZH_SKIP = Symbol.for('dsh.zh-yayan.injectSkip');

@@ -6,7 +6,7 @@
 
 **三层机制**：固定 system 强段落 + 每个模型请求前经 `llm/stream` 临时追加的尾部便签（不落盘、不进 UI、不累积历史）+ 上一步思考判英文时按需追加【语言纠正】。
 
-- 插件名：`dsh-zh-yayan`　版本：**1.2.0**　License：MIT
+- 插件名：`dsh-zh-yayan`　版本：**1.2.1**　License：MIT
 - 运行要求：DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15`
 
 ## 机制
@@ -50,14 +50,14 @@
 ### 发布到 npm 后（推荐给互联网环境）
 
 ```bash
-npm publish --access public            # 在解包后的目录里；或 npm publish dsh-zh-yayan-1.2.0.tgz
+npm publish --access public            # 在解包后的目录里；或 npm publish dsh-zh-yayan-1.2.1.tgz
 ```
 
 然后在 DSH 的插件页安装 `dsh-zh-yayan`（或 profile 内 `pnpm add dsh-zh-yayan`），启用即可。
 
 ### 直接用本地 tgz（无需发 npm）
 
-在 DSH 插件页选择从本地/离线 tarball 安装 `dsh-zh-yayan-1.2.0.tgz`；或解压/装进 profile 的 `node_modules/dsh-zh-yayan`。装完在插件页启用并重载窗口。
+在 DSH 插件页选择从本地/离线 tarball 安装 `dsh-zh-yayan-1.2.1.tgz`；或解压/装进 profile 的 `node_modules/dsh-zh-yayan`。装完在插件页启用并重载窗口。
 
 ### 依赖说明
 

@@ -4,13 +4,13 @@
 
 **1.0.0 是本仓库的市场首发版本。** 开发期曾打过 2.x / 3.x 快照 tag（一天内多次迭代），它们从未对外发布，对应的 tag 与 Release 已删除归档；旧 commit 仍保留在 git 历史中，本文件以附录形式保留其记录。对外只认 1.0.0 及之后的正式版本。
 
-## [Unreleased]
+## [1.2.1] - 2026-12-29
 
 ### Changed / 变更
 - 适配 DSH 0.4：`engines.dsh` 由 `>=0.3.0-rc.3 <0.4.0-0` 放宽为 `>=0.3.0-rc.3 <0.5.0-0`；在 DSH 0.4.0-rc.1 上复验加载、插件页配置面板与 `llm/stream` 注入正常。
 
 ### Removed / 移除
-- 移除已退役的 `settings.plugin.item` 注册及设置卡片代码（该槽位自 DSH 0.1.6 起退役，0.3/0.4 均不存在）。配置入口继续由插件页的 `plugins.bundle.config`（key `dsh-zh-yayan`）与 `plugins.row.config`（key `dsh-zh-yayan#dsh-zh-yayan`）提供。
+- 移除已退役的 `settings.plugin.item` 注册及设置卡片代码（0.3/0.4 均已不存在，0.4 安装全量核对 0 命中）。配置入口继续由插件页的 `plugins.bundle.config`（key `dsh-zh-yayan`）与 `plugins.row.config`（key `dsh-zh-yayan#dsh-zh-yayan`）提供。
 
 ## [1.2.0] - 2026-12-20
 
@@ -422,4 +422,3 @@
 - Head rule anchor (`lang-rule` @ `-900`) and tail first-sentence anchor (`lang-rule:tail` @ `90050`).
 - `tools/lang-audit.mjs`, a read-only corpus auditor.
 - Bilingual README, `locale/en.json` and `locale/zh.json`, MIT LICENSE, `icon.svg`.
-
