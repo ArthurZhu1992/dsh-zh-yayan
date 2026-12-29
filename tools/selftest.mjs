@@ -252,5 +252,13 @@ check('volatile enabled=false：section 文本函数返回空、handler 直接 n
   assert.equal(out, NEXT); assert.equal(n, 1);
 });
 
+check('client.js 不再注册已退役的 settings.plugin.item，仍注册插件页两个配置槽位', () => {
+  const clientFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client.js');
+  const src = fs.readFileSync(clientFile, 'utf8');
+  assert.ok(!src.includes('settings.plugin.item'), 'settings.plugin.item 注册应已移除');
+  assert.ok(src.includes("name: 'plugins.bundle.config'"), '应保留 plugins.bundle.config 注册');
+  assert.ok(src.includes("name: 'plugins.row.config'"), '应保留 plugins.row.config 注册');
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exitCode = 1;

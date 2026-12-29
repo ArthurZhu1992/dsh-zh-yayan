@@ -7,7 +7,7 @@
 **三层机制**：固定 system 强段落 + 每个模型请求前经 `llm/stream` 临时追加的尾部便签（不落盘、不进 UI、不累积历史）+ 上一步思考判英文时按需追加【语言纠正】。
 
 - 插件名：`dsh-zh-yayan`　版本：**1.2.0**　License：MIT
-- 运行要求：DSH `>=0.3.0-rc.3 <0.4.0-0`、Node `>=22.15`
+- 运行要求：DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15`
 
 ## 机制
 
@@ -33,7 +33,7 @@
 
 ## 设置（插件详情页面板）
 
-在「插件 → dsh-zh-yayan」详情页 / 行 Configure / 设置里的插件卡片可直接修改，**改完点「保存」即热生效**（DSH settings 的 volatile 偏好，写回 profile 的 `cordis.patch.yml`，无需重启）。
+在「插件 → dsh-zh-yayan」详情页的设置面板（或行 Configure）可直接修改，**改完点「保存」即热生效**（DSH settings 的 volatile 偏好，写回 profile 的 `cordis.patch.yml`，无需重启）。DSH 0.4 起配置入口统一在插件页，不再提供设置里的插件卡片。
 
 | key | 可选值 | 默认 | 说明 |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@
 | `trailingReminder` | `stream` / `off` | `stream` | `llm/stream` 尾部临时提醒通道；`off` 只保留 system 强段落 |
 | `maxPerTurn` | 0–50 | 3 | 同一个 turn 内最多追加【语言纠正】的次数；0 = 永不纠正；连续英文隔步、新 turn 重置、中文清零（已用次数不回退） |
 
-> 设置面板的挂载槽位：`plugins.bundle.config`（key `dsh-zh-yayan`）、`plugins.row.config`（key `dsh-zh-yayan#dsh-zh-yayan`）、`settings.plugin.item`（key `dsh-zh-yayan`）。事实上如果要改的是「启停」，请用插件页的运行开关，而不是配置。
+> 设置面板的挂载槽位：`plugins.bundle.config`（key `dsh-zh-yayan`）、`plugins.row.config`（key `dsh-zh-yayan#dsh-zh-yayan`）。旧的 `settings.plugin.item` 自 DSH 0.1.6 起已退役（0.3/0.4 均不存在），本插件不再注册它。事实上如果要改的是「启停」，请用插件页的运行开关，而不是配置。
 
 不写进配置的高级覆盖（留给开发/实验）：`strongText`、`trailingText`、`correctionText`、`sectionOrder`、`maxPerTurn` 初值、`traceFile`（注入轨迹 JSONL，仅排查用）。
 
@@ -67,7 +67,7 @@ npm publish --access public            # 在解包后的目录里；或 npm publ
 ## 验证
 
 ```bash
-npm test            # node tools/selftest.mjs —— 37 项
+npm test            # node tools/selftest.mjs —— 38 项
 ```
 
 本机验证记录（DSH 0.3.0-rc.3，deepseek-flash，2026-12-19）：
@@ -77,6 +77,13 @@ npm test            # node tools/selftest.mjs —— 37 项
 - session 日志：本版生效后 runtime-context 快照新增 **0**；含 trailing 文本的 `user/message` **0** 条（确实不落盘）。
 - 运行数据（2026-12-19 11:28 截止）：本版全窗口 217 次主循环 zh 186 / en 11 / none 20（en 5.6%）；其中 5 个常规会话 197 次主循环 **0 英文**；本会话（超长上下文 ~750k input、deepseek-flash）20 次 11 英文，仍会英文。
 - 桌面端设置面板在插件详情页渲染成功（用户截图确认），修复了 Config 未挂载（`export default` 导致 `status: absent`）与按钮文字丢失两个问题；**“点保存→写回 profile”的完整链路未在本地拿到最终文件证据，请上线前实测一次**。
+
+DSH 0.4.0-rc.1 复验（2026-12-27，deepseek-flash）：
+
+- selftest 38 passed / 0 failed；`cordis_inspect Config.listConfigs`：`include:dsh-zh-yayan` → `status: "schema"`。
+- Client 槽位 `plugins.bundle.config` 与 `plugins.row.config` 均 `active`；插件详情页设置面板渲染正常。
+- 当前会话观察到注入的【思考语言】便签（`llm/stream` 生效）；`settings.plugin.item` 注册已移除。
+- `engines.dsh` 放宽为 `>=0.3.0-rc.3 <0.5.0-0`。
 
 ## 已知限制 / 风险
 
