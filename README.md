@@ -6,7 +6,7 @@
 
 **三层机制**：固定 system 强段落 + 每个模型请求前经 `llm/stream` 临时追加的尾部便签（不落盘、不进 UI、不累积历史）+ 上一步思考判英文时按需追加【语言纠正】。
 
-- 插件名：`dsh-zh-yayan`　版本：**1.2.1**　License：MIT
+- 插件名：`dsh-zh-yayan`　版本：**1.2.2**　License：MIT
 - 运行要求：DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15`
 
 ## 机制
@@ -14,18 +14,26 @@
 | 层 | 位置 | 内容 | 成本（插件估算：中文 1 token/字，其他 4 字符≈1） |
 | --- | --- | --- | --- |
 | 固定层 | system section `zh-yayan:strong@10250` | `STRONG_TEXT`（123 字：reasoning 全程用简体中文…） | **93 tokens/请求**（固定不变） |
-| 尾部临时层 | `ctx.on('llm/stream')` | 克隆每个主循环请求，在 messages 末尾追加一条临时 user 便签：`short`=26 字（默认）、`full`=59 字、`off`=中文期不贴；需纠正时再追加 `CORRECTION_TEXT`（56 字） | short **≈17**；full **≈46**；off 0；纠正 **+44**。不进 session 日志、不进 UI、不触发 runtime-context 快照 |
+| 尾部临时层 | `ctx.on('llm/stream')` | 克隆每个主循环请求，在 messages 末尾追加一条临时 user 便签：`auto`=自适应（默认；首步/每 N 步短锚、漂移期每步纠正）、`short`=26 字、`full`=59 字、`off`=中文期不贴；需纠正时再追加 `CORRECTION_TEXT`（56 字） | short **≈17**；full **≈46**；off 0；纠正 **+44**。不进 session 日志、不进 UI、不触发 runtime-context 快照 |
 | 策略 | `ctx.on('session/event')` 驱动 per-session tracker | detector v2（剥代码/URL/路径，词级汉字占比 <0.30 判 en）；上一步英文才纠正；每 turn ≤ `maxPerTurn`（默认 3，0–50）；连续英文隔步（gap=2）；新 turn 重置；中文清零 | 0 tokens |
 
 **每请求成本**（含固定 93）：
 
 | `trailingNeutral` | 中文期 | 纠正期（+44） |
 | --- | --- | --- |
-| `short`（默认） | ≈110 | ≈154 |
+| `auto`（默认，每 3 步锚点） | ≈99 | 137/步（漂移期） |
+| `short` | ≈110 | ≈154 |
 | `full` | ≈139 | ≈183 |
 | `off` | 93 | ≈137 |
 
-- 100 步的稳定中文会话额外总量：`short` ≈ 11K tokens；对比「每步往历史里写一条快照」的方案（≈2.7M）省 99%+，历史消息 **0 增长**。
+- 100 步的稳定中文会话额外总量（含固定强段）：`auto`（每 3 步锚）≈9.9K。历史消息 **0 增长**。
+
+### auto 自适应状态机（1.2.2 默认）
+
+- 检测：`detectV3` 先剥离代码/URL/绝对与相对路径、文件名、全大写标签、含数字标识符，再按 `zhScore = 汉字数 / (汉字数 + 英文词数)` 分三档：`<0.30=en`、`0.30–0.65=mixed`、`≥0.65=zh`；首句无汉字且英文词 ≥2 记 `firstEn`。
+- 状态：`STABLE → WATCH（单次 mixed）→ DRIFT（连续 mixed 或 en/firstEn）→ RECOVER（连续 2 步 zh）→ STABLE`。
+- 注入：首步 anchor；稳定期每 `stableAnchorEvery` 步 anchor；`DRIFT` 下一步起每步只贴 `CORRECTION_TEXT`；不占用 `maxPerTurn`。
+- 实测证据见仓库测试记录；旧 `short/full/off` 仍可用，但默认已切为 `auto`。
 - 防重入：克隆请求带 `Symbol.for('dsh.zh-yayan.injectSkip')` + `AsyncLocalStorage`；其它 `llm/stream` 监听器见标记应直接 `next()`。
 - 失败路径 fail-open：`ctx.llm` 不可用 / 抛错 → 原样 `next()`，不影响主请求。
 - 只对主循环请求生效：`options.purpose` 非空（如会话标题）或无 `sessionId` → 不注入。
@@ -37,7 +45,8 @@
 
 | key | 可选值 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `trailingNeutral` | `short` / `full` / `off` | `short` | 每请求中性便签：压缩版 / 完整版 / 中文期不带（仅英文时纠正） |
+| `trailingNeutral` | `auto` / `short` / `full` / `off` | `auto` | `auto`=自适应（默认）；short=压缩版；full=完整版；off=仅英文时纠正 |
+| `stableAnchorEvery` | 0–20 | 3 | auto 稳定期每 N 个有效 reasoning 步追加一次短锚；0=仅首步锚 |
 | `trailingReminder` | `stream` / `off` | `stream` | `llm/stream` 尾部临时提醒通道；`off` 只保留 system 强段落 |
 | `maxPerTurn` | 0–50 | 3 | 同一个 turn 内最多追加【语言纠正】的次数；0 = 永不纠正；连续英文隔步、新 turn 重置、中文清零（已用次数不回退） |
 
@@ -50,14 +59,14 @@
 ### 发布到 npm 后（推荐给互联网环境）
 
 ```bash
-npm publish --access public            # 在解包后的目录里；或 npm publish dsh-zh-yayan-1.2.1.tgz
+npm publish --access public            # 在解包后的目录里；或 npm publish dsh-zh-yayan-1.2.2.tgz
 ```
 
 然后在 DSH 的插件页安装 `dsh-zh-yayan`（或 profile 内 `pnpm add dsh-zh-yayan`），启用即可。
 
 ### 直接用本地 tgz（无需发 npm）
 
-在 DSH 插件页选择从本地/离线 tarball 安装 `dsh-zh-yayan-1.2.1.tgz`；或解压/装进 profile 的 `node_modules/dsh-zh-yayan`。装完在插件页启用并重载窗口。
+在 DSH 插件页选择从本地/离线 tarball 安装 `dsh-zh-yayan-1.2.2.tgz`；或解压/装进 profile 的 `node_modules/dsh-zh-yayan`。装完在插件页启用并重载窗口。
 
 ### 依赖说明
 
@@ -67,7 +76,7 @@ npm publish --access public            # 在解包后的目录里；或 npm publ
 ## 验证
 
 ```bash
-npm test            # node tools/selftest.mjs —— 38 项
+npm test            # node tools/selftest.mjs —— 43 项
 ```
 
 本机验证记录（DSH 0.3.0-rc.3，deepseek-flash，2026-12-19）：
@@ -85,11 +94,18 @@ DSH 0.4.0-rc.1 复验（2026-12-27，deepseek-flash）：
 - 当前会话观察到注入的【思考语言】便签（`llm/stream` 生效）；`settings.plugin.item` 注册已移除。
 - `engines.dsh` 放宽为 `>=0.3.0-rc.3 <0.5.0-0`。
 
+DSH 0.4.0-rc.1 / 1.2.2 复验（2026-12-30，deepseek-v4.1-flash + deepseek-flash）：
+
+- selftest 43 passed / 0 failed；新增 `detectV3`、auto 状态机（stable/watch/drift/recover）、首步锚与 `stableAnchorEvery=0` 用例。
+- 隔离 headless profile 不配置 `trailingNeutral` 时，实际默认即为 `auto`；中文链式任务 7 步 reasoning 全中文，英文诱导任务第 1 步 en、第 2 步起 zh，trace 记录 `anchor → correct → correct → anchor`，状态 `stable → drift → recover → stable`。
+- 隔离 A/B 对照（原型阶段）：`short` 6/6 会话全中文；`off` 英文提问首步 3/3 失守；`auto` 常规与英文诱导均能回稳；无插件对照在英文任务下 7/7 步英文。
+- 多轮续跑 `--session-id` 每轮是新进程，tracker 内存状态不跨进程保留；跨轮纠正仍需同进程多输入验证。
+
 ## 已知限制 / 风险
 
 1. **临时便签不落 session 日志**：重放/重建请求不含这 17–90 tokens 的提醒（偏离「请求是 session 日志纯函数」的严格不变量）；换来不刷屏、不占历史、不累积。
 2. **效果取决于模型与历史长度**：常规会话接近 0 英文；超长中英混合上下文 + deepseek-flash 仍可能出现英文（短中性便签 17 tokens 压不住强惯性时，可切 `full` 或换模型）。
-3. **detector v2 启发式**（阈值 0.30 按 v4.1 语料标定）：中英混排或大量代码/术语时可能误判 `en`，触发一次【语言纠正】或漏判，属概率行为。
+3. **detector v3（auto）仍为启发式**：中英混排、代码/术语密集或超长英文历史下仍可能误判；旧 `short/full/off` 继续使用 detector v2。提示词只能降低漂移概率，不能保证模型一定遵守。
 4. **界面保存链路**在本地未点验到最终落盘（Host settings / configEditor 由 DSH 提供）；如保存失败，面板底部会显示红字错误或「Host 拒绝写入」。
 5. 观察/实验用的 `traceFile` 仅开发者工具，正式环境可不配。
 

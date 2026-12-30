@@ -4,6 +4,23 @@
 
 **1.0.0 是本仓库的市场首发版本。** 开发期曾打过 2.x / 3.x 快照 tag（一天内多次迭代），它们从未对外发布，对应的 tag 与 Release 已删除归档；旧 commit 仍保留在 git 历史中，本文件以附录形式保留其记录。对外只认 1.0.0 及之后的正式版本。
 
+## [1.2.2] - 2026-12-30
+
+### Added / 新增
+- 默认 `auto` 自适应模式：固定 system 强段 + `llm/stream` 临时尾巴；首步锚、稳定期每 N 个有效 reasoning 步短锚、DRIFT 期每步纠正、连续 2 步中文回稳。
+- `stableAnchorEvery`（默认 3，0–20；0 = 仅首步锚）的 volatile 配置与设置面板入口。
+- `detectV3`：先剥离相对路径、文件名、全大写标签和含数字标识符；`en/mixed/zh` 三档，并识别英文首句 `firstEn`。
+- 自测增至 43 项（detectV3、auto 状态机、默认 auto、迁移后的客户端断言）。
+
+### Changed / 变更
+- `trailingNeutral` 默认值从 `short` 改为 `auto`；`auto` 模式下 `maxPerTurn` 不生效，`DRIFT` 期每步纠正。
+- 设置面板按新策略重新布局：auto 卡片置顶并默认选中，展开稳定锚点参数、状态机流程与生效预览；`stream` 关闭时明确提示 auto 不会触发。
+- `short/full/off` 保留为兼容模式，继续使用 detector v2 与每 turn 纠正上限。
+
+### Compatibility / 兼容性
+- 运行要求 DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15` 不变。
+- 本版本没有改动 `trailingReminder` 默认值（`stream`）与 `maxPerTurn` 默认值（3）。
+
 ## [1.2.1] - 2026-12-29
 
 ### Changed / 变更

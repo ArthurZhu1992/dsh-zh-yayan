@@ -1,6 +1,6 @@
 {
   "name": "dsh-zh-yayan",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Thought and word, both in Chinese. DSH opens in Chinese, all the way down — Chinese reasoning, Chinese thinking and Chinese chain-of-thought for the main agent, subagents, teams and background tasks. What it claims, you can verify.",
   "type": "module",
   "main": "index.js",
