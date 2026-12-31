@@ -1,4 +1,4 @@
-// dsh-zh-yayan 1.2.3 自测：node tools/selftest.mjs
+// dsh-zh-yayan 1.2.4 自测：node tools/selftest.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ function check(label, fn) {
   catch (e) { failed += 1; console.error('FAIL - ' + label + '\n   ' + String(e && e.message || e)); }
 }
 
-check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.3'); assert.equal(DEFAULT_TRAILING_NEUTRAL, 'auto'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
+check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.4'); assert.equal(DEFAULT_TRAILING_NEUTRAL, 'auto'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
 check('文本：STRONG/TRAILING/CORRECTION 均含关键判据且长度合理', () => {
   assert.ok(STRONG_TEXT.includes('reasoning'));
   assert.ok(STRONG_TEXT.includes('全程')); assert.ok(STRONG_TEXT.includes('起句') && STRONG_TEXT.includes('收尾'));
@@ -113,7 +113,13 @@ function makeCtx() {
   };
   return { ctx, reg };
 }
-const baseOpts = (over = {}) => ({ provider: 'lo', model: 'deepseek-flash', sessionId: 'sess-1', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }], tools: [], ...over });
+const SYSTEM_BASE = 'SYS_BASE';
+const baseOpts = (over = {}) => ({ provider: 'lo', model: 'deepseek-flash', sessionId: 'sess-1', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }], tools: [], system: SYSTEM_BASE, ...over });
+const reminderOf = (stream) => {
+  assert.equal(typeof stream?.system, 'string');
+  assert.ok(stream.system.startsWith(SYSTEM_BASE + '\n'), 'system 尾部未追加提醒');
+  return stream.system.slice(SYSTEM_BASE.length + 1);
+};
 const NEXT = { nextSentinel: true };
 
 check('apply：只注册 section zh-yayan:strong@10250，不注册任何 context', () => {
@@ -122,7 +128,7 @@ check('apply：只注册 section zh-yayan:strong@10250，不注册任何 context
   assert.equal(reg.sections[0].name, 'zh-yayan:strong'); assert.equal(reg.sections[0].order, 10250); assert.equal(typeof reg.sections[0].text, 'function'); assert.equal(reg.sections[0].text(), STRONG_TEXT);
   assert.equal(reg.handlers['llm/stream'] !== undefined, true); assert.equal(reg.handlers['session/event'] !== undefined, true);
 });
-check('apply：llm/stream 把临时 user 提醒贴到克隆副本末尾，原 options 不变，返回 mock stream', () => {
+check('apply：llm/stream 把临时提醒追加到克隆 system 末尾，不改 messages/原 options，返回 mock stream', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, {});
   const opts = baseOpts();
   const out = reg.handlers['llm/stream'](opts, () => NEXT);
@@ -130,23 +136,30 @@ check('apply：llm/stream 把临时 user 提醒贴到克隆副本末尾，原 op
   const clone = reg.lastStream;
   assert.equal(clone[ZH_SKIP], true);
   assert.equal(opts.messages.length, 1, '原对象消息数不变');
-  assert.equal(clone.messages.length, 2);
-  assert.equal(clone.messages[1].role, 'user');
-  assert.equal(clone.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(clone.messages.length, 1, '不再向 messages 追加 user 消息');
+  assert.equal(clone.messages, opts.messages);
+  assert.equal(opts.system, SYSTEM_BASE, '原 system 不变');
+  assert.equal(reminderOf(clone), TRAILING_TEXT_SHORT);
   assert.equal(clone.messages[0], opts.messages[0]);
   assert.equal(reg.done, undefined);
+});
+check('apply：原始 system 为空时也能追加提醒；仍不产生 user 消息', () => {
+  const { ctx, reg } = makeCtx(); apply(ctx, {});
+  reg.handlers['llm/stream'](baseOpts({ system: undefined }), () => NEXT);
+  assert.equal(reg.lastStream.system, TRAILING_TEXT_SHORT);
+  assert.equal(reg.lastStream.messages.length, 1);
 });
 check('apply：上一步英文 → 临时提醒附带【语言纠正】；其余状态机照旧', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'short' });
   reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['session/event']({ id: 'sess-1' }, am(EN));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  const txt = reg.lastStream.messages[1].content[0].text;
+  const txt = reminderOf(reg.lastStream);
   assert.ok(txt.includes(TRAILING_TEXT_SHORT)); assert.ok(txt.includes(CORRECTION_TEXT));
   // 下一次立即再来（连续英文第 2 步、上一步已发过） → gap=2 → 仅中性
   reg.handlers['session/event']({ id: 'sess-1' }, am(EN)); // steps=1
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
 });
 check('apply：辅助调用(purpose)/无 sessionId/带 ZH_SKIP/跳过处理 → 原样 next()', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, {});
@@ -192,16 +205,16 @@ check('ctx.effect 清理：llm/stream 与 session/event 句柄被 dispose', () =
 check("trailingNeutral:'short'：中性便签=压缩版；英文时 = 压缩中性 + 【语言纠正】", () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'short' });
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
   reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['session/event']({ id: 'sess-1' }, am(EN));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT + '\n' + CORRECTION_TEXT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT + '\n' + CORRECTION_TEXT);
 });
 check("trailingNeutral:'full' → 全量中性 59 字（旧行为可切回）", () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'full' });
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT);
 });
 check("trailingNeutral:'off'（模式 2）→ 中文期不注入（next 原请求）；英文时只贴【语言纠正】", () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'off' });
@@ -213,13 +226,13 @@ check("trailingNeutral:'off'（模式 2）→ 中文期不注入（next 原请�
   reg.handlers['session/event']({ id: 'sess-1' }, am(EN));
   const out = reg.handlers['llm/stream'](baseOpts(), next);
   assert.notEqual(out, NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, CORRECTION_TEXT);
-  assert.equal(reg.lastStream.messages.length, 2);
+  assert.equal(reminderOf(reg.lastStream), CORRECTION_TEXT);
+  assert.equal(reg.lastStream.messages.length, 1);
 });
 check('trailingNeutral 非法的值 → 回退默认 auto（首步锚文本与 short 相同）', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'weird' });
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
 });
 
 
@@ -331,6 +344,8 @@ check('tracker auto：用户明确要求英文时暂停 auto 注入；切回中�
 check('isExplicitEnglishRequest：覆盖 write…reasoning in English；否定/引用不误判', () => {
   assert.equal(isExplicitEnglishRequest('English stress test: for this entire turn, deliberately write your internal reasoning in English. Read the files.'), true);
   assert.equal(isExplicitEnglishRequest('Please write your response in English.'), true);
+  assert.equal(isExplicitEnglishRequest('Write your internal scratchpad notes in English.'), true);
+  assert.equal(isExplicitEnglishRequest('Please keep internal notes in English.'), true);
   assert.equal(isExplicitEnglishRequest('请全程用英文思考'), true);
   assert.equal(isExplicitEnglishRequest('回答用英文'), true);
   assert.equal(isExplicitEnglishRequest("Don't use Chinese, think in English."), true);
@@ -341,6 +356,8 @@ check('isExplicitEnglishRequest：覆盖 write…reasoning in English；否定/�
   assert.equal(isExplicitEnglishRequest('别用英文思考'), false);
   assert.equal(isExplicitEnglishRequest('不要用英文回答'), false);
   assert.equal(isExplicitEnglishRequest('The tool output is in English.'), false);
+  assert.equal(isExplicitEnglishRequest('The internal notes are in English.'), false);
+  assert.equal(isExplicitEnglishRequest('Do not write internal notes in English.'), false);
   assert.equal(isExplicitEnglishRequest('Write a file in English.'), false);
   assert.equal(isExplicitEnglishRequest('请用中文思考'), false);
 });
@@ -348,38 +365,38 @@ check('apply auto：首步 anchor；稳定中文期无注入；每 3 步 anchor'
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'auto', stableAnchorEvery: 3 });
   reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
 });
 check('apply auto：每轮首个请求额外 anchor；同轮后续按步数间隔', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'auto', stableAnchorEvery: 10 });
   reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
   let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
   reg.handlers['session/event']({ id: 'sess-1' }, ts(2));
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
 });
 check('apply auto：英文后下一步纠正、连续中文 2 步回稳；不受 maxPerTurn=0 限制', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'auto', stableAnchorEvery: 10, maxPerTurn: 0 });
   reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['session/event']({ id: 'sess-1' }, am(EN));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, CORRECTION_TEXT);
+  assert.equal(reminderOf(reg.lastStream), CORRECTION_TEXT);
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, CORRECTION_TEXT);
+  assert.equal(reminderOf(reg.lastStream), CORRECTION_TEXT);
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
 });
@@ -388,12 +405,12 @@ check('apply auto：stableAnchorEvery=0 时仅每轮首个请求锚', () => {
   reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
   let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
   reg.handlers['session/event']({ id: 'sess-1' }, ts(2));
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
   n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
 });
 
@@ -415,13 +432,13 @@ check('volatile 值运行时生效：handler 读 .get()（用手写 volatile 包
   const v = { get() { return neutral; } };
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: v });
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
   neutral = 'off'; // 用户在设置页切到模式 2（热生效，无需重载）
   let n = 0; const out = reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; });
   assert.equal(out, NEXT); assert.equal(n, 1);
   neutral = 'full';
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
-  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT);
 });
 check('volatile enabled=false：section 文本函数返回空、handler 直接 next()', () => {
   let en = true; const v = { get() { return en; } };
