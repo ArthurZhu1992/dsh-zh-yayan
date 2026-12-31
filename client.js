@@ -14,25 +14,26 @@ window.__ModuleLoader__.load({
     const MODE_ORDER = ['auto', 'short', 'full', 'off'];
     const MODES = {
       auto: {
-        title: 'auto · 自适应', tag: '默认 · 1.2.2 新增', tagClass: ' brand',
-        desc: '首步 + 稳定期短锚；中英混合或英文出现后，下一步起每步纠正，连续 2 步中文后退出。',
-        meta: ['默认', '锚点 17 / 纠正 44'],
-        tokens: '锚点 17 / 纠正 44', tokensSub: '按需触发',
-        freq: '首步 + 周期', freqSub: '漂移期每步',
+        title: 'auto · 自适应', tag: '默认 · 1.2.3 增强', tagClass: ' brand',
+        desc: '每轮首步 + 稳定期短锚；尾部英文会更快发现；中英混合或尾部英文出现后，下一步起每步纠正，连续 2 步高置信度中文后退出。',
+        meta: ['默认', '锚点 18 / 纠正 44'],
+        tokens: '锚点 18 / 纠正 44', tokensSub: '按需触发',
+        freq: '每轮首步 + 周期', freqSub: '漂移期每步',
         rules: [
-          '会话首步追加一次 26 字短锚。',
+          '每轮首个请求追加一次 28 字短锚。',
           '稳定中文期每 N 个有效 reasoning 步追加一次短锚。',
-          '上一步英文、首句英文或连续 mixed 时，下一步起每步纠正；连续 2 步中文后退出。'
+          '整段英文、首句英文、尾部两句英文或连续 mixed 时进入漂移；下一步起每步纠正，连续 2 步高置信度中文后退出。',
+          '用户明确要求用英文思考/回答时，本会话暂停 auto 注入。'
         ]
       },
       short: {
         title: 'short', tag: '经典',
-        desc: '每个请求前贴一张 26 字短便签，提醒最直接。',
-        meta: ['约 +17 tokens / 请求', '每步注入'],
-        tokens: '约 17 / 请求', tokensSub: '固定强段另计',
+        desc: '每个请求前贴一张 28 字短便签，提醒最直接。',
+        meta: ['约 +18 tokens / 请求', '每步注入'],
+        tokens: '约 18 / 请求', tokensSub: '固定强段另计',
         freq: '每步', freqSub: '中文稳定期也贴',
         rules: [
-          '每个模型请求前追加 26 字短中性便签。',
+          '每个模型请求前追加 28 字短中性便签。',
           '上一步判英文时，再追加【语言纠正】。',
           '每轮最多纠正次数与隔步规则仍生效。'
         ]
@@ -174,7 +175,7 @@ window.__ModuleLoader__.load({
         React.useEffect(() => form.subscribe(() => { try { setSnap(form.getSnapshot()); } catch (e) {} }), []);
         const base = React.useMemo(() => (snap && snap.value ? pick(snap.value) : null), [snap]);
         React.useEffect(() => { if (base && draft === null) setDraft(base); }, [base, draft]);
-        if (view === 'summary') return h('span', { className: 'zy-summary' }, 'dsh-zh-yayan：固定强段 + auto 自适应（首步/稳定锚 + 漂移纠正）');
+        if (view === 'summary') return h('span', { className: 'zy-summary' }, 'dsh-zh-yayan：固定强段 + auto 自适应（每轮首步/稳定锚 + 尾部提前发现 + 漂移纠正）');
         if (!snap) return h('div', { className: 'zy-panel' }, h('div', { className: 'zy-note' }, '正在加载设置…'));
         if (snap.status === 'unavailable') return h('div', { className: 'zy-panel' }, h('div', { className: 'zy-note' }, '设置不可用：Host 未暴露 dsh-zh-yayan 的配置（请确认 dsh-zh-yayan 已启用且导出了 Config）'));
         if (snap.status === 'loading' || !base || !draft) return h('div', { className: 'zy-panel' }, h('div', { className: 'zy-note' }, '正在加载设置…'));
@@ -253,21 +254,21 @@ window.__ModuleLoader__.load({
             h('div', { className: 'zy-row' },
               h('div', { className: 'zy-row-info' },
                 h('span', { className: 'zy-row-title' }, '稳定期短锚间隔'),
-                h('span', { className: 'zy-row-desc' }, '每完成 N 个有效 reasoning 步，在下一次请求前追加一次 26 字短便签；0 = 仅首步锚。'),
+                h('span', { className: 'zy-row-desc' }, '每完成 N 个有效 reasoning 步，在下一次请求前追加一次 28 字短便签；0 = 关闭周期锚（仍保留每轮首步锚）。'),
                 h('div', { className: 'zy-quick' },
-                  quick(0, '0 · 仅首步'), quick(3, '3 · 推荐'), quick(5, '5'), quick(10, '10'))),
+                  quick(0, '0 · 每轮首步'), quick(3, '3 · 推荐'), quick(5, '5'), quick(10, '10'))),
               h('div', { className: 'zy-row-control' }, numberInput('stableAnchorEvery', 0, 20, '稳定期短锚间隔'), h('span', { className: 'zy-mini' }, '步'))),
             h('div', { className: 'zy-flow' },
               h('div', { className: 'zy-flow-title' }, '漂移检测与回稳'),
               h('div', { className: 'zy-flow-line' },
                 h('span', { className: 'zy-state hot' }, 'STABLE'),
-                h('span', { className: 'zy-arrow' }, '— 每 N 步锚点 →'),
+                h('span', { className: 'zy-arrow' }, '— 每轮首步 / 每 N 步 →'),
                 h('span', { className: 'zy-state' }, 'WATCH'),
-                h('span', { className: 'zy-arrow' }, '— 连续 2 次 mixed →'),
+                h('span', { className: 'zy-arrow' }, '— 尾部英文 / 连续 2 次 mixed →'),
                 h('span', { className: 'zy-state' }, 'DRIFT'),
-                h('span', { className: 'zy-arrow' }, '— 连续 2 步 zh →'),
+                h('span', { className: 'zy-arrow' }, '— 连续 2 步高置信度 zh →'),
                 h('span', { className: 'zy-state' }, 'RECOVER'))),
-            h('div', { className: 'zy-inline-note' }, '进入 ', h('strong', null, 'DRIFT'), ' 后，下一步起每步追加【语言纠正】；不受「每轮最多纠正次数」限制。只有上一步英文或首句英文也会立即升级。')));
+            h('div', { className: 'zy-inline-note' }, '进入 ', h('strong', null, 'DRIFT'), ' 后，下一步起每步追加【语言纠正】；不受「每轮最多纠正次数」限制。整段英文、首句英文、尾部两句英文或连续 mixed 都会立即升级；单句短英文只进入 WATCH。')));
 
         const preview = h('aside', { className: 'zy-stack' },
           h('section', { className: 'zy-card' },
@@ -283,7 +284,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'zy-rule-box' },
                 h('div', { className: 'zy-rule-head' }, h('span', null, '会怎样发生'), h('span', null, mode === 'auto' ? '下一步 / 每步' : (mode === 'off' ? '下一步' : '每请求'))),
                 h('ul', { className: 'zy-rule-list' }, info.rules.map(x => h('li', { key: x }, x)))),
-              h('p', { className: 'zy-footnote' }, '固定 system 强段约 93 tokens / 请求，所有模式相同；以上为便签增量。'))),
+              h('p', { className: 'zy-footnote' }, '固定 system 强段约 38 tokens / 请求，所有模式相同；以上为便签增量。'))),
           h('section', { className: 'zy-card zy-tips' },
             h('h3', null, '说明'),
             h('p', null, '「保存」写回当前 profile 的插件配置；「放弃」恢复上次保存值。热偏好修改后无需重启。')));

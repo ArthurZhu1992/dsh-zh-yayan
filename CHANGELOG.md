@@ -4,6 +4,27 @@
 
 **1.0.0 是本仓库的市场首发版本。** 开发期曾打过 2.x / 3.x 快照 tag（一天内多次迭代），它们从未对外发布，对应的 tag 与 Release 已删除归档；旧 commit 仍保留在 git 历史中，本文件以附录形式保留其记录。对外只认 1.0.0 及之后的正式版本。
 
+## [1.2.3] - 2026-12-31
+
+### Added / 新增
+- `detectV4`（auto 专用）：在原有技术 token 清洗之上，再剥离未围栏代码/JSX、key/标识符列表与纯英文引号片段；按句统计自然语言，新增 `firstEn`、`tailEn`（末两句自然英文或末句 ≥5 词）、`tailSoftEn`，样本量 < 8 时只 hold。
+- 状态机支持 hard/soft 信号：`STABLE → WATCH（soft）→ DRIFT（hard 或连续 2 次 soft）→ RECOVER（连续 2 步高置信度 zh，且无 firstEn/tail）→ STABLE`；低置信度不计数、不改变状态。
+- 每轮首个请求强制 anchor 一次（`turn/start` 置 pending，`markAutoIssued` 清除，同轮不重复）。
+- 真人 `user/message` 明确要求英文（如“用英文思考”“think in English”）时暂停 auto 注入；切回中文后恢复。
+- `traceFile` 注入记录新增 `detectLang`、`zhScore`、`firstEn`、`tailEn`、`tailSoftEn`、`proseTokens`、`confidence`、`hardDrift`、`softDrift`、`englishRequested`。
+
+### Changed / 变更
+- `auto` 模式从 `detectV3` 切换到 `detectV4`；`short/full/off` 仍使用 `detectV2` 与各自上限。
+- `stableAnchorEvery=0` 现在表示关闭周期锚，仍保留每轮首步锚；设置面板和文案已同步。
+- 提示词压缩：`STRONG_TEXT` 123 → 52 字（插件估算 93 → 38 tokens/请求），保留“全程（含起句与收尾）”，去掉英文短句示例与重复自检句；`TRAILING_TEXT_SHORT` 26 → 28 字（估算 17 → 18 tokens），增加“含收尾”。已做小规模真实模型 A/B（修复前 3 任务 × 旧/新两臂 × 每组 3 次 = 18 次；修复后 `inducefix` 两臂各 3 次 = 6 次；共 24 次；deepseek-v4.1-flash，隔离 eval）：未观察到压缩导致明显效果退化，真实 totalTokens 平均少 131–326/次（修复后 `inducefix` 少 301/次）；样本有限，详见 [docs/prompt-compression-ab.md](docs/prompt-compression-ab.md)。
+- 修复 `isExplicitEnglishRequest` 英文请求识别缺口：原未识别 “write your internal reasoning in English” 等词形，导致 `induce` 场景 auto 未暂停；现改为逐条正向匹配 + 匹配所在子句前缀否定判断，覆盖 `write ... reasoning in English`、`switch to English`、中文“用英文思考/回答”等，同时排除 `don't think in English`、`请勿用英文思考` 等否定句。修复后 `inducefix` 两臂 auto 暂停（0 锚、0 纠正）并完成任务，验证有效。
+- 自测增至 49 项（43 项原有断言中 3 项按新语义更新；新增 V4 清洗、尾部证据、低置信度 hold、每轮首步锚、英文请求放行、英文请求词形与否定判断用例）。
+- 863 会话安装后完整窗口反事实回放：纠正 29 → 43 次、漂移段 11 → 13；新增 9 个 hard 步骤均由尾部英文句触发，9 个 soft 步骤为尾部短英文或整体 mixed。详细记录见 [docs/detect-v4-863-replay.md](docs/detect-v4-863-replay.md)。
+
+### Compatibility / 兼容性
+- 运行要求 DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15` 不变；`detectV3` 仍导出但 auto 不再使用。
+- 本版本已在 `package.json` 标记为 1.2.3；发布与 tag 状态以 npm registry 和 GitHub Releases 为准。
+
 ## [1.2.2] - 2026-12-30
 
 ### Added / 新增

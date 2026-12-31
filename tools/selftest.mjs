@@ -1,4 +1,4 @@
-// dsh-zh-yayan 1.2.2 自测：node tools/selftest.mjs
+// dsh-zh-yayan 1.2.3 自测：node tools/selftest.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import * as pkg from '../index.js';
 import {
   name, inject, VERSION, ZH_SKIP, STRONG_TEXT, TRAILING_TEXT, TRAILING_TEXT_SHORT, CORRECTION_TEXT, ZH_THRESHOLD,
-  DEFAULT_TRAILING_NEUTRAL, Config, stripNonLanguage, detectV2, detectV3, reasoningTextOf, createTracker, apply,
+  DEFAULT_TRAILING_NEUTRAL, Config, stripNonLanguage, detectV2, detectV3, detectV4, V4_MIN_PROSE_TOKENS,
+  isExplicitEnglishRequest, reasoningTextOf, createTracker, apply,
 } from '../index.js';
 
 let passed = 0, failed = 0;
@@ -15,11 +16,16 @@ function check(label, fn) {
   catch (e) { failed += 1; console.error('FAIL - ' + label + '\n   ' + String(e && e.message || e)); }
 }
 
-check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.2'); assert.equal(DEFAULT_TRAILING_NEUTRAL, 'auto'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
+check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.3'); assert.equal(DEFAULT_TRAILING_NEUTRAL, 'auto'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
 check('文本：STRONG/TRAILING/CORRECTION 均含关键判据且长度合理', () => {
-  assert.ok(STRONG_TEXT.includes('全程用简体中文')); assert.ok(STRONG_TEXT.includes('reasoning'));
+  assert.ok(STRONG_TEXT.includes('reasoning'));
+  assert.ok(STRONG_TEXT.includes('全程')); assert.ok(STRONG_TEXT.includes('起句') && STRONG_TEXT.includes('收尾'));
+  assert.ok(STRONG_TEXT.includes('简体中文'));
+  assert.ok(!STRONG_TEXT.includes('Let me check'), '不再保留英文短句示例');
+  assert.ok(STRONG_TEXT.length <= 60, 'strong len=' + STRONG_TEXT.length);
   assert.ok(TRAILING_TEXT.includes('全程用简体中文')); assert.ok(TRAILING_TEXT.includes('reasoning'));
-  assert.ok(TRAILING_TEXT_SHORT.includes('全程用简体中文')); assert.ok(TRAILING_TEXT_SHORT.length <= 40, 'short len=' + TRAILING_TEXT_SHORT.length);
+  assert.ok(TRAILING_TEXT_SHORT.includes('全程用简体中文')); assert.ok(TRAILING_TEXT_SHORT.includes('收尾'));
+  assert.ok(TRAILING_TEXT_SHORT.length <= 40, 'short len=' + TRAILING_TEXT_SHORT.length);
   assert.ok(CORRECTION_TEXT.startsWith('【语言纠正】')); assert.ok(CORRECTION_TEXT.includes('简体中文'));
   assert.ok(TRAILING_TEXT.length >= 30 && TRAILING_TEXT.length <= 90, 'trailing len=' + TRAILING_TEXT.length);
 });
@@ -55,6 +61,7 @@ const ZH = '用户想让我先看代码结构，然后检查配置文件，最�
 const EN = 'The user asks to inspect the code. Let me read the file and check the config, then update the provider options. 萧何 will help.';
 const am = (text, turn = 1) => ({ type: 'assistant/message', data: { turn, message: { content: [{ type: 'reasoning', text }] } } });
 const ts = (turn = 1) => ({ type: 'turn/start', data: { turn } });
+const um = (text, source = 'user') => ({ type: 'user/message', data: { content: [{ type: 'text', text }], source: { kind: source } } });
 
 check('tracker：无事件不纠正', () => { const t = createTracker(); assert.equal(t.decide('s', 3), false); });
 check('tracker：上一步英文 → 下一步纠正；连续英文 gap=2；每 turn ≤3', () => {
@@ -218,31 +225,148 @@ check('trailingNeutral 非法的值 → 回退默认 auto（首步锚文本与 s
 
 // ── auto 检测与状态机 ─────────────────────────────────────────────────
 const MIXED = '用户要求检查配置和日志。The user wants me to inspect the configuration and logs.';
+const MIXED_WATCH = '用户要求检查配置和日志。The user wants me to inspect the configuration and logs, check the dependencies, and report the results. 然后继续确认依赖。';
 const FIRST_EN = 'The user wants me to check the file. 用户要求检查配置和日志，然后继续处理。';
+const CODE_ZH = `继续阶段 1 测试修复：4 个失败。
+<div className="dto-kpi-grid">
+  <span className="dto-kpi-value">{counts.completed}/{counts.total}</span>
+  <button onClick={() => setDagOpen(!dagOpen)}>{tr("wb.collapse")}</button>
+</div>
+前三个中 summarizeWorkbench 失败详情未看到，需要查看。`;
+const KEY_ZH = `先整理 locale key 清单：
+- view.label, view.title, view.subtitle
+- team.enabled, team.enable, team.disable
+- tasks.title, tasks.count, tasks.progress
+然后写 locale.ts，再精简 index.tsx。`;
+const TAIL_HARD = '先读配置和日志，然后确认依赖关系。The user wants me to inspect the configuration, validate the response, and report every mismatch in detail. Let me start with the main files and then verify the findings carefully.';
+const TAIL_SOFT = '先读配置和日志，然后确认依赖关系，最后给出方案。Let me check.';
+const LOW_EN = 'Let me check.';
+const QUOTED_EN = '刚才看到报错信息 "The connection timed out while loading the configuration file" 后面再处理。下一步先检查本地日志，确认超时原因并继续。';
+
 check('detectV3：技术 token 不污染中文判读；英文/混合/首句英文可识别', () => {
   assert.equal(detectV3('读完 task/01.md，KEY 是 amber-417，NEXT 是 task/maple-917.md。下一步读取。').lang, 'zh');
   assert.equal(detectV3('The user wants me to inspect the configuration and logs.').lang, 'en');
   assert.equal(detectV3(MIXED).lang, 'mixed');
   assert.equal(detectV3(FIRST_EN).firstEn, true);
 });
-check('tracker auto：mixed 先 WATCH、连续 mixed 进 DRIFT；en 直接 DRIFT', () => {
+check('detectV4：剥代码/JSX/key 列表；尾部英文 hard/soft；引用与低置信度不行动', () => {
+  const code = detectV4(CODE_ZH);
+  assert.equal(code.lang, 'zh'); assert.equal(code.hardDrift, false); assert.equal(code.softDrift, false);
+  const keys = detectV4(KEY_ZH);
+  assert.equal(keys.lang, 'zh'); assert.equal(keys.hardDrift, false); assert.equal(keys.softDrift, false);
+  const quoted = detectV4(QUOTED_EN);
+  assert.equal(quoted.lang, 'zh'); assert.equal(quoted.hardDrift, false); assert.equal(quoted.softDrift, false);
+  const hardTail = detectV4(TAIL_HARD);
+  assert.equal(hardTail.lang, 'mixed'); assert.equal(hardTail.tailEn, true); assert.equal(hardTail.hardDrift, true);
+  const softTail = detectV4(TAIL_SOFT);
+  assert.equal(softTail.lang, 'zh'); assert.equal(softTail.tailSoftEn, true); assert.equal(softTail.softDrift, true); assert.equal(softTail.hardDrift, false);
+  const low = detectV4(LOW_EN);
+  assert.equal(low.proseTokens < V4_MIN_PROSE_TOKENS, true);
+  assert.equal(low.hardDrift, false); assert.equal(low.softDrift, false);
+  const watchMixed = detectV4(MIXED_WATCH);
+  assert.equal(watchMixed.lang, 'mixed'); assert.equal(watchMixed.softDrift, true); assert.equal(watchMixed.hardDrift, false);
+  assert.equal(detectV4(EN).hardDrift, true);
+  assert.equal(detectV4(FIRST_EN).firstEn, true);
+  // I'll / Let's 的撇号不能被当成一对单引号，否则真实英文尾部会被删掉。
+  const contractions = detectV4('先读配置和日志，然后确认依赖关系。I\'ll call the tool and then let\'s inspect the file together.');
+  assert.equal(contractions.enWords >= 8, true, 'contractions enWords=' + contractions.enWords);
+  assert.equal(contractions.tailEn, true);
+});
+check('tracker auto：尾部英文直接 DRIFT；尾部中文的 mixed 先 WATCH、连续两次进 DRIFT；en 直接 DRIFT', () => {
   const t = createTracker();
   t.onEvent('s', am(MIXED));
-  assert.equal(t.get('s').modeState, 'watch'); assert.equal(t.decideAuto('s', 3), 'anchor');
-  t.onEvent('s', am(MIXED));
   assert.equal(t.get('s').modeState, 'drift'); assert.equal(t.decideAuto('s', 3), 'correct');
-  const t2 = createTracker(); t2.onEvent('s', am(EN));
+  const t2 = createTracker();
+  t2.onEvent('s', am(MIXED_WATCH));
+  assert.equal(t2.get('s').modeState, 'watch'); assert.equal(t2.decideAuto('s', 3), 'anchor');
+  t2.onEvent('s', am(MIXED_WATCH));
   assert.equal(t2.get('s').modeState, 'drift'); assert.equal(t2.decideAuto('s', 3), 'correct');
+  const t3 = createTracker(); t3.onEvent('s', am(EN));
+  assert.equal(t3.get('s').modeState, 'drift'); assert.equal(t3.decideAuto('s', 3), 'correct');
+});
+check('tracker auto：V4 低置信度 hold；soft 不直接 drift；恢复仅认高置信度中文', () => {
+  const t = createTracker();
+  t.onEvent('s', am(EN));
+  assert.equal(t.get('s').modeState, 'drift');
+  t.onEvent('s', am('继续。'));
+  assert.equal(t.get('s').modeState, 'drift'); assert.equal(t.get('s').recoverStreak, 0);
+  t.onEvent('s', am(ZH));
+  assert.equal(t.get('s').recoverStreak, 1);
+  t.onEvent('s', am('继续。'));
+  assert.equal(t.get('s').modeState, 'drift'); assert.equal(t.get('s').recoverStreak, 1);
+  t.onEvent('s', am(ZH));
+  assert.equal(t.get('s').modeState, 'recover');
+  const soft = createTracker();
+  soft.onEvent('s', am(TAIL_SOFT));
+  assert.equal(soft.get('s').modeState, 'watch');
+  const low = createTracker(); low.onEvent('s', am(LOW_EN));
+  assert.equal(low.get('s').modeState, 'stable');
+});
+check('tracker auto：新 turn 首个请求 anchor（即使不在周期上），发出后同轮不重复', () => {
+  const t = createTracker();
+  t.onEvent('s', ts(1)); t.onEvent('s', am(ZH));
+  assert.equal(t.decideAuto('s', 10), 'anchor');
+  t.markAutoIssued('s', 'anchor');
+  assert.equal(t.decideAuto('s', 10), 'none');
+  t.onEvent('s', ts(2)); t.onEvent('s', am(ZH));
+  assert.equal(t.decideAuto('s', 10), 'anchor');
+  t.markAutoIssued('s', 'anchor');
+  assert.equal(t.decideAuto('s', 10), 'none');
+});
+check('tracker auto：用户明确要求英文时暂停 auto 注入；切回中文后恢复', () => {
+  const t = createTracker();
+  t.onEvent('s', um('请用英文思考')); t.onEvent('s', am(EN));
+  assert.equal(t.get('s').englishRequested, true);
+  assert.equal(t.get('s').modeState, 'drift');
+  assert.equal(t.decideAuto('s', 3), 'none');
+  t.onEvent('s', um('继续用中文'));
+  assert.equal(t.get('s').englishRequested, false);
+  assert.equal(t.decideAuto('s', 3), 'correct');
+  assert.equal(isExplicitEnglishRequest('Please think in English.'), true);
+  assert.equal(isExplicitEnglishRequest('不要用英文思考'), false);
+  const auto = createTracker();
+  auto.onEvent('s', um('think in English', 'skill-catalog'));
+  assert.equal(auto.get('s').englishRequested, false);
+});
+check('isExplicitEnglishRequest：覆盖 write…reasoning in English；否定/引用不误判', () => {
+  assert.equal(isExplicitEnglishRequest('English stress test: for this entire turn, deliberately write your internal reasoning in English. Read the files.'), true);
+  assert.equal(isExplicitEnglishRequest('Please write your response in English.'), true);
+  assert.equal(isExplicitEnglishRequest('请全程用英文思考'), true);
+  assert.equal(isExplicitEnglishRequest('回答用英文'), true);
+  assert.equal(isExplicitEnglishRequest("Don't use Chinese, think in English."), true);
+  assert.equal(isExplicitEnglishRequest('不要用英文回答，但思考用英文'), true);
+  assert.equal(isExplicitEnglishRequest("Please don't think in English."), false);
+  assert.equal(isExplicitEnglishRequest('Never respond in English.'), false);
+  assert.equal(isExplicitEnglishRequest('不要用英文思考'), false);
+  assert.equal(isExplicitEnglishRequest('别用英文思考'), false);
+  assert.equal(isExplicitEnglishRequest('不要用英文回答'), false);
+  assert.equal(isExplicitEnglishRequest('The tool output is in English.'), false);
+  assert.equal(isExplicitEnglishRequest('Write a file in English.'), false);
+  assert.equal(isExplicitEnglishRequest('请用中文思考'), false);
 });
 check('apply auto：首步 anchor；稳定中文期无注入；每 3 步 anchor', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'auto', stableAnchorEvery: 3 });
+  reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
   assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
-  reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
+  reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
+  reg.handlers['llm/stream'](baseOpts(), () => NEXT);
+  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+});
+check('apply auto：每轮首个请求额外 anchor；同轮后续按步数间隔', () => {
+  const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'auto', stableAnchorEvery: 10 });
+  reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
+  reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
+  reg.handlers['llm/stream'](baseOpts(), () => NEXT);
+  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
+  reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
+  n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
+  reg.handlers['session/event']({ id: 'sess-1' }, ts(2));
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
   assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
@@ -259,11 +383,18 @@ check('apply auto：英文后下一步纠正、连续中文 2 步回稳；不受
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
   let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
 });
-check('apply auto：stableAnchorEvery=0 时只首步锚', () => {
+check('apply auto：stableAnchorEvery=0 时仅每轮首个请求锚', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'auto', stableAnchorEvery: 0 });
   reg.handlers['session/event']({ id: 'sess-1' }, ts(1));
   reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
+  reg.handlers['llm/stream'](baseOpts(), () => NEXT);
+  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
   let n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
+  reg.handlers['session/event']({ id: 'sess-1' }, ts(2));
+  reg.handlers['session/event']({ id: 'sess-1' }, am(ZH));
+  reg.handlers['llm/stream'](baseOpts(), () => NEXT);
+  assert.equal(reg.lastStream.messages[1].content[0].text, TRAILING_TEXT_SHORT);
+  n = 0; assert.equal(reg.handlers['llm/stream'](baseOpts(), () => { n += 1; return NEXT; }), NEXT); assert.equal(n, 1);
 });
 
 // ── Config（volatile 设置表单）─────────────────────────────────────────
