@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     const MODE_ORDER = ['auto', 'short', 'full', 'off'];
     const MODES = {
       auto: {
-        title: 'auto · 自适应', tag: '默认 · 1.2.4 修复', tagClass: ' brand',
+        title: 'auto · 自适应', tag: '默认 · 1.2.3 增强', tagClass: ' brand',
         desc: '每轮首步 + 稳定期短锚；尾部英文会更快发现；中英混合或尾部英文出现后，下一步起每步纠正，连续 2 步高置信度中文后退出。',
         meta: ['默认', '锚点 18 / 纠正 44'],
         tokens: '锚点 18 / 纠正 44', tokensSub: '按需触发',

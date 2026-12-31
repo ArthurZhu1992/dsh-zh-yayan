@@ -6,7 +6,7 @@
 
 **三层机制**：固定 system 强段落 + 每个模型请求前经 `llm/stream` 在请求 system 尾部临时追加的提醒（不改 messages、不落盘、不进 UI、不累积历史）+ 上一步思考判英文时按需追加【语言纠正】。
 
-- 插件名：`dsh-zh-yayan`　版本：**1.2.4**　License：MIT
+- 插件名：`dsh-zh-yayan`　版本：**1.2.3**　License：MIT
 - 运行要求：DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15`
 
 ## 机制
@@ -28,14 +28,14 @@
 
 - 100 步的稳定中文会话额外总量（含固定强段）：`auto`（每 3 步锚）≈4.4K；每轮首个请求另可能 +18 tokens（若未与周期锚重合）。历史消息 **0 增长**。
 
-### auto 自适应状态机（1.2.4 默认）
+### auto 自适应状态机（1.2.3 默认）
 
 - 检测：`detectV4` 在原有路径/文件名/标签清洗之上，再剥离未围栏代码/JSX、key/标识符列表和纯英文引号片段，只对剩余自然语言按句统计：`zhScore = 汉字数 / (汉字数 + 英文词数)`（`<0.30=en`、`0.30–0.65=mixed`、`≥0.65=zh`）；`firstEn` 看首句自然英文，`tailEn` 为末两句自然英文或末句 ≥5 个英文词，`tailSoftEn` 为末句短英文/尾部偏英。样本量 `proseTokens < 8` 时只 hold 不动状态。
 - 状态：`STABLE → WATCH（soft：mixed 或尾部短英文）→ DRIFT（hard：整体 en / firstEn / tailEn，或连续 2 次 soft）→ RECOVER（连续 2 步高置信度 zh，且无 firstEn/tail 信号）→ STABLE`；低置信度步不计数、不改变状态。
 - 注入：每轮首个请求 anchor（同轮只发一次，之后按步数）；稳定期每 `stableAnchorEvery` 步 anchor；`DRIFT` 下一步起每步只贴 `CORRECTION_TEXT`；不占用 `maxPerTurn`。
 - 用户明确要求英文（真人 `user/message` 含“用英文思考/回答”“think in English”等）时暂停 auto 注入；切回中文后恢复。
 - `traceFile` 的 `inject` 记录新增 `detectLang`、`zhScore`、`firstEn`、`tailEn`、`tailSoftEn`、`proseTokens`、`confidence`、`hardDrift`、`softDrift`、`englishRequested`，便于校准。
-- 实测证据见下方「1.2.4 验证记录」；旧 `short/full/off` 仍可用，但默认已切为 `auto`。
+- 实测证据见下方「1.2.3 验证记录」；旧 `short/full/off` 仍可用，但默认已切为 `auto`。
 - 防重入：克隆请求带 `Symbol.for('dsh.zh-yayan.injectSkip')` + `AsyncLocalStorage`；其它 `llm/stream` 监听器见标记应直接 `next()`。
 - 失败路径 fail-open：`ctx.llm` 不可用 / 抛错 → 原样 `next()`，不影响主请求。
 - 只对主循环请求生效：`options.purpose` 非空（如会话标题）或无 `sessionId` → 不注入。
@@ -61,14 +61,14 @@
 ### 发布到 npm 后（推荐给互联网环境）
 
 ```bash
-npm publish --access public            # 在解包后的目录里；或 npm publish dsh-zh-yayan-1.2.4.tgz
+npm publish --access public            # 在解包后的目录里；或 npm publish dsh-zh-yayan-1.2.3.tgz
 ```
 
 然后在 DSH 的插件页安装 `dsh-zh-yayan`（或 profile 内 `pnpm add dsh-zh-yayan`），启用即可。
 
 ### 直接用本地 tgz（无需发 npm）
 
-在 DSH 插件页选择从本地/离线 tarball 安装 `dsh-zh-yayan-1.2.4.tgz`；或解压/装进 profile 的 `node_modules/dsh-zh-yayan`。装完在插件页启用并重载窗口。
+在 DSH 插件页选择从本地/离线 tarball 安装 `dsh-zh-yayan-1.2.3.tgz`；或解压/装进 profile 的 `node_modules/dsh-zh-yayan`。装完在插件页启用并重载窗口。
 
 ### 依赖说明
 
@@ -81,18 +81,18 @@ npm publish --access public            # 在解包后的目录里；或 npm publ
 npm test            # node tools/selftest.mjs —— 50 项
 ```
 
-1.2.4 验证记录（2026-12-31，本地实验与真实 A/B；发布状态见 npm / GitHub Release）：
+1.2.3 验证记录（2026-12-31，本地实验与真实 A/B；发布状态见 npm / GitHub Release）：
 
 - selftest **50 passed / 0 failed**；原有 43 项中 3 项断言按新语义更新（整句英文尾部直接 DRIFT、每轮首个请求锚），新增 V4 清洗/尾部证据、低置信度 hold、每轮首步锚、英文请求放行、英文请求词形与子句级否定判断 6 个用例；另新增“无原始 system 时仍能追加”边界用例；`induce.txt`、`induce-cn.txt` 均被 `isExplicitEnglishRequest` 识别为 `true`。
-- 修复 1.2.4 注入方式：1.2.3 在 `llm/stream` 中把短锚/纠正作为 `role:'user'` 临时消息追加到 `messages`，模型会把提醒当用户输入并可能在思考/输出中复述（真实会话日志中 572 个 assistant 步骤有 80 条命中提醒文本）；DSH 详细视图又展示思考与 system 更新。1.2.4 改为追加到请求级 `system` 末尾，`messages` 不变、不再产生 user 消息；真实 A/B 与根因见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
-- 注入方式 A/B（2026-12-31，隔离 eval，18 次）：旧 1.2.3（`messages` user 注入）vs 新 1.2.4（`system` 尾追加），3 任务 × 2 臂 × 3 次；全部输出 6 个正确 KEY（旧臂 1 次重复读取文件）。`default-cn` 两臂均无英文漂移；新臂普通任务思考中提醒词命中 0（旧 0.33/次）。`induce-noreq` 暴露“internal/scratchpad notes in English”未识别；已补 `isExplicitEnglishRequest` 词形与回归断言。`induce-en` 未触发漂移，**system 级纠正在真实漂移下的拉回效果仍缺更大样本验证**。详见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
+- 修复注入方式（本发布版）：此前本地 1.2.3 中间版在 `llm/stream` 中把短锚/纠正作为 `role:'user'` 临时消息追加到 `messages`，模型会把提醒当用户输入并可能在思考/输出中复述（真实会话日志中 572 个 assistant 步骤有 80 条命中提醒文本）；DSH 详细视图又展示思考与 system 更新。本发布版改为追加到请求级 `system` 末尾，`messages` 不变、不再产生 user 消息；真实 A/B 与根因见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
+- 注入方式 A/B（2026-12-31，隔离 eval，18 次）：旧注入方式（`messages` user 消息）vs 本发布版（`system` 尾追加），3 任务 × 2 臂 × 3 次；全部输出 6 个正确 KEY（旧臂 1 次重复读取文件）。`default-cn` 两臂均无英文漂移；新臂普通任务思考中提醒词命中 0（旧 0.33/次）。`induce-noreq` 暴露“internal/scratchpad notes in English”未识别；已补 `isExplicitEnglishRequest` 词形与回归断言。`induce-en` 未触发漂移，**system 级纠正在真实漂移下的拉回效果仍缺更大样本验证**。详见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
 - `isExplicitEnglishRequest` 补充识别 `write/keep … internal|scratchpad … notes/reasoning/thinking … in English` 等“内部草稿用英文”的请求，同时仍排除否定句与“internal notes are in English”这类描述句。
 - 现有回归集：`f4_misses` 39/39 仍判 en；`zh_hard` 10/10 仍判 zh 且无 hard/soft 信号。
 - `session-863ceb3b…` 安装后完整窗口回放（192 个 reasoning 步，反事实重放）：V3 hard 12 → V4 hard 21、V4 soft 9；自动纠正 29 → 43 次，漂移段 11 → 13；新增 9 个 hard 步骤均由尾部英文句触发，9 个 soft 步骤为尾部短英文或整体 mixed，抽检未见纯中文+代码噪声触发的新增升级。回放不是线上 `traceFile` 注入记录，且不模拟模型受纠正后的行为变化。详细数据见 [docs/detect-v4-863-replay.md](docs/detect-v4-863-replay.md)。
 - 提示词压缩（本地）：`STRONG_TEXT` 从 123 字压到 52 字（估算 93 → 38 tokens/请求），去掉英文短句示例和重复自检句，保留“全程（含起句与收尾）”；`TRAILING_TEXT_SHORT` 从 26 字变为 28 字（估算 17 → 18 tokens），加入“含收尾”。
 - 真实模型 A/B（2026-12-31，隔离 eval，deepseek-v4.1-flash，high reasoning）：修复前 3 类任务 × 旧/新提示词两臂 × 每臂每组 3 次 = 18 次；修复后补跑 `inducefix` 两臂各 3 次 = 6 次，共 24 次；全部完成且 6 个 KEY 正确。默认中文任务两臂均 3/3 成功、无英文/漂移/纠正；修复前 `induce` 两臂都首步英文后被 auto 纠正回中文（英文步数同为 1.67/次，纠正 2.67 vs 2.33）；`induce-cn` 两臂 auto 暂停、均主要用英文（用户明确要求）；修复后 `inducefix` 两臂均 **0 锚、0 纠正**、按用户明确要求用英文思考。未观察到压缩导致明显效果退化；真实 `totalTokens` 平均少 131 / 306 / 326 / 301 次（−0.29%～−0.73%），小于名义固定段节省 385。每格仅 3 次，样本有限，不能当作统计显著或发布依据。详见 [docs/prompt-compression-ab.md](docs/prompt-compression-ab.md)。
 - 英文请求识别缺口已修复并复测：`isExplicitEnglishRequest` 原未识别 `prompts/induce.txt` 的 “write your internal reasoning in English”；现改为逐条正向匹配 + 匹配子句前缀否定判断，覆盖 `write ... reasoning in English`、`switch to English` 等词形，同时排除 `don't think in English`、`请勿用英文思考` 等否定句。修复后 `inducefix` 两臂 auto 暂停（0 锚、0 纠正），验证有效。
-- 本次验证包括本地自测、863 反事实回放、2026-12-31 提示词压缩与注入方式小规模真实 A/B；1.2.4 的发布状态见 npm registry 与 GitHub Releases。
+- 本次验证包括本地自测、863 反事实回放、2026-12-31 提示词压缩与注入方式小规模真实 A/B；1.2.3 的发布状态见 npm registry 与 GitHub Releases。
 
 本机验证记录（DSH 0.3.0-rc.3，deepseek-flash，2026-12-19）：
 
@@ -118,7 +118,7 @@ DSH 0.4.0-rc.1 / 1.2.2 复验（2026-12-30，deepseek-v4.1-flash + deepseek-flas
 
 ## 已知限制 / 风险
 
-1. **请求级 system 提醒不落 session 日志**：重放/重建请求不含这 18–90 tokens 的提醒（偏离「请求是 session 日志纯函数」的严格不变量）；换来不刷屏、不占历史、不累积。1.2.4 起提醒追加在请求级 `system` 末尾，不改 `messages`；1.2.3 曾以 user 消息注入，模型可能在思考中复述提醒（已由 1.2.4 取代）。
+1. **请求级 system 提醒不落 session 日志**：重放/重建请求不含这 18–90 tokens 的提醒（偏离「请求是 session 日志纯函数」的严格不变量）；换来不刷屏、不占历史、不累积。本发布版把提醒追加在请求级 `system` 末尾，不改 `messages`；此前本地 1.2.3 中间版曾以 user 消息注入，模型可能在思考中复述提醒（已修复）。
 2. **效果取决于模型与历史长度**：常规会话接近 0 英文；超长中英混合上下文 + deepseek-flash 仍可能出现英文（短中性便签 18 tokens 压不住强惯性时，可切 `full` 或换模型）。
 3. **detector v4（auto）仍为启发式**：中英混排、代码/术语密集、引用内容或尾部短英文都可能误判或提前纠正；尾部 `hard` 证据让纠正更积极（863 回放 29 → 43 次），代码噪声仍可能抬高 `hard` 判定；旧 `short/full/off` 继续使用 detector v2。提示词只能降低漂移概率，不能保证模型一定遵守。
 4. **界面保存链路**在本地未点验到最终落盘（Host settings / configEditor 由 DSH 提供）；如保存失败，面板底部会显示红字错误或「Host 拒绝写入」。

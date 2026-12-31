@@ -1,5 +1,5 @@
 /**
- * dsh-zh-yayan 1.2.4 — 固定 system 强段落 + llm/stream 请求级 system 尾部临时提醒（不改 messages，不进 session/UI/历史）+ 按需【语言纠正】；默认 auto 自适应策略。
+ * dsh-zh-yayan 1.2.3 — 固定 system 强段落 + llm/stream 请求级 system 尾部临时提醒（不改 messages，不进 session/UI/历史）+ 按需【语言纠正】；默认 auto 自适应策略。
  *
  * 结构：
  *   - 固定层：system section zh-yayan:strong@10250（压缩强段落 STRONG_TEXT，52 字，≈38 tokens/请求，固定不变）。
@@ -10,7 +10,7 @@
  *       trailingNeutral='off'          → 中文期不贴；仅需纠正时贴 CORRECTION_TEXT
  *       需纠正时再追加 CORRECTION_TEXT（【语言纠正】56 字 ≈44 tokens）
  *     然后 ctx.llm.stream(clone)；原请求对象（冻结）与 session 日志完全不动。
- *     不再使用 systemPrompt.context（不产生 runtime-context 快照、不落盘、不进 UI、不累积历史）；1.2.4 起也不再作为 user 消息进入对话上下文，避免模型把提醒当用户输入复述。
+ *     不再使用 systemPrompt.context（不产生 runtime-context 快照、不落盘、不进 UI、不累积历史）；本发布版起也不再作为 user 消息进入对话上下文，避免模型把提醒当用户输入复述。
  *   - 策略：ctx.on('session/event') 喂 per-session tracker；auto 使用 detector V4（自然语言清洗 + 句级/尾部取证 + hard/soft + 低置信度 hold），
  *       stable/watch/drift/recover 状态机；每轮首步锚；用户明确要求英文时暂停 auto；short/full/off 保留 detector v2 与每 turn maxPerTurn 上限。
  *   - 防重入：克隆请求打 Symbol.for('dsh.zh-yayan.injectSkip') + AsyncLocalStorage；其它 llm/stream 监听器应据此跳过。
@@ -28,7 +28,7 @@ import z from '@deepseek-ai/schemastery';
 
 export const name = 'zh-yayan';
 export const inject = ['systemPrompt', 'llm'];
-export const VERSION = '1.2.4';
+export const VERSION = '1.2.3';
 
 /** 克隆请求上的防重入标记（其它插件据此跳过二次处理/统计）。 */
 export const ZH_SKIP = Symbol.for('dsh.zh-yayan.injectSkip');
@@ -592,7 +592,7 @@ export function apply(ctx, config = {}) {
         } else if (corrective) text = neutralText ? neutralText + '\n' + correctionText : correctionText;
         else if (neutralText) text = neutralText;
         if (!text) return next();
-        // 1.2.4：临时提醒只追加到请求级 system 末尾，不再作为 user 消息进入 messages；
+        // 本发布版：临时提醒只追加到请求级 system 末尾，不再作为 user 消息进入 messages；
         // 这样模型不会把它当作用户输入来回应，也不会在会话/思考中表现为“用户消息”。
         const system = typeof options.system === 'string' ? options.system : '';
         const clone = Object.assign({}, options);

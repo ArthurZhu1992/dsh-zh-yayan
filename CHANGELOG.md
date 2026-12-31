@@ -4,19 +4,6 @@
 
 **1.0.0 是本仓库的市场首发版本。** 开发期曾打过 2.x / 3.x 快照 tag（一天内多次迭代），它们从未对外发布，对应的 tag 与 Release 已删除归档；旧 commit 仍保留在 git 历史中，本文件以附录形式保留其记录。对外只认 1.0.0 及之后的正式版本。
 
-## [1.2.4] - 2026-12-31
-
-### Fixed / 修复
-- 修复 1.2.3 的提示词注入污染：`llm/stream` 的短锚/纠正从 `messages` 中的 `role:'user'` 临时消息改为追加到请求级 `clone.system` 末尾（原 `options.system` 与 `options.messages` 均不被修改）；不再向模型发送 user 提醒，避免模型复述提示词、污染思考与会话。原「不进 session 日志/UI/历史」行为保留。
-- 补充 `isExplicitEnglishRequest`：识别 `write/keep … internal|scratchpad … notes/reasoning/thinking … in English` 等“内部草稿用英文”的请求（由注入方式 A/B 的 `induce-noreq` 暴露），仍排除否定句与“internal notes are in English”这类描述句。
-- 自测增至 50 项：注入断言改为验证 `system` 尾追加且 `messages` 不变；新增无原始 `system` 时的边界用例，以及 internal/scratchpad notes 的识别与否定/描述句边界用例。
-- 注入方式隔离 A/B（2026-12-31，18 次）：3 任务 × 旧 1.2.3/新 1.2.4 × 每臂 3 次。`default-cn` 两臂无漂移；新臂普通任务思考提醒词命中 0（旧 0.33/次）。`induce-noreq` 暴露识别缺口（已修）；`induce-en` 未触发漂移，system 级纠正的真实漂移效果待更大样本验证。结果与限制见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
-
-### Compatibility / 兼容性
-- 注入通道修复；`detectV4`、状态机、`STRONG_TEXT`/`TRAILING_TEXT_SHORT`/`CORRECTION_TEXT` 与 1.2.3 相同；`isExplicitEnglishRequest` 额外补充 internal/scratchpad notes 词形。
-- 运行要求 DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15` 不变。
-- 1.2.3 的 tag 已推送 GitHub，未发布到 npm；1.2.4 取代 1.2.3 发布，建议安装/升级到 1.2.4。
-
 ## [1.2.3] - 2026-12-31
 
 ### Added / 新增
@@ -31,12 +18,15 @@
 - `stableAnchorEvery=0` 现在表示关闭周期锚，仍保留每轮首步锚；设置面板和文案已同步。
 - 提示词压缩：`STRONG_TEXT` 123 → 52 字（插件估算 93 → 38 tokens/请求），保留“全程（含起句与收尾）”，去掉英文短句示例与重复自检句；`TRAILING_TEXT_SHORT` 26 → 28 字（估算 17 → 18 tokens），增加“含收尾”。已做小规模真实模型 A/B（修复前 3 任务 × 旧/新两臂 × 每组 3 次 = 18 次；修复后 `inducefix` 两臂各 3 次 = 6 次；共 24 次；deepseek-v4.1-flash，隔离 eval）：未观察到压缩导致明显效果退化，真实 totalTokens 平均少 131–326/次（修复后 `inducefix` 少 301/次）；样本有限，详见 [docs/prompt-compression-ab.md](docs/prompt-compression-ab.md)。
 - 修复 `isExplicitEnglishRequest` 英文请求识别缺口：原未识别 “write your internal reasoning in English” 等词形，导致 `induce` 场景 auto 未暂停；现改为逐条正向匹配 + 匹配所在子句前缀否定判断，覆盖 `write ... reasoning in English`、`switch to English`、中文“用英文思考/回答”等，同时排除 `don't think in English`、`请勿用英文思考` 等否定句。修复后 `inducefix` 两臂 auto 暂停（0 锚、0 纠正）并完成任务，验证有效。
-- 自测增至 49 项（43 项原有断言中 3 项按新语义更新；新增 V4 清洗、尾部证据、低置信度 hold、每轮首步锚、英文请求放行、英文请求词形与否定判断用例）。
+- 修复提示词注入污染：`llm/stream` 的短锚/纠正不再作为 `messages` 中的 `role:'user'` 临时消息追加，改为追加到请求级 `clone.system` 末尾（原 `options.system` 与 `options.messages` 均不被修改）；不再向模型发送 user 提醒，避免模型复述提示词、污染思考与会话。原「不进 session 日志/UI/历史」行为保留。
+- 补充 `isExplicitEnglishRequest`：识别 `write/keep … internal|scratchpad … notes/reasoning/thinking … in English` 等“内部草稿用英文”的请求（由注入方式 A/B 的 `induce-noreq` 暴露），仍排除否定句与“internal notes are in English”这类描述句。
+- 自测 50 项（43 项原有断言中 3 项按新语义更新；新增 V4 清洗、尾部证据、低置信度 hold、每轮首步锚、英文请求放行、英文请求词形与否定判断、注入系统尾追加/无 system 边界、internal/scratchpad notes 识别与否定/描述句边界等用例）。
 - 863 会话安装后完整窗口反事实回放：纠正 29 → 43 次、漂移段 11 → 13；新增 9 个 hard 步骤均由尾部英文句触发，9 个 soft 步骤为尾部短英文或整体 mixed。详细记录见 [docs/detect-v4-863-replay.md](docs/detect-v4-863-replay.md)。
+- 注入方式隔离 A/B（2026-12-31，18 次）：3 任务 × 旧注入（`messages` user 消息）/新注入（`system` 尾追加）× 每臂 3 次。`default-cn` 两臂无漂移；新注入普通任务思考提醒词命中 0（旧注入 0.33/次）。`induce-noreq` 暴露识别缺口（已修）；`induce-en` 未触发漂移，system 级纠正的真实漂移效果待更大样本验证。结果与限制见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
 
 ### Compatibility / 兼容性
 - 运行要求 DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15` 不变；`detectV3` 仍导出但 auto 不再使用。
-- 1.2.3 的 tag 已推送 GitHub；未发布到 npm；其注入方式问题由 1.2.4 修复取代。
+- 本版本为 1.2.3 正式发布；发布与 tag 状态以 npm registry 和 GitHub Releases 为准。
 
 ## [1.2.2] - 2026-12-30
 
