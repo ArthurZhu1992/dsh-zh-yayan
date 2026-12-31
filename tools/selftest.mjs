@@ -1,4 +1,4 @@
-// dsh-zh-yayan 1.2.3 自测：node tools/selftest.mjs
+// dsh-zh-yayan 1.2.4 自测：node tools/selftest.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,13 +16,15 @@ function check(label, fn) {
   catch (e) { failed += 1; console.error('FAIL - ' + label + '\n   ' + String(e && e.message || e)); }
 }
 
-check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.3'); assert.equal(DEFAULT_TRAILING_NEUTRAL, 'auto'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
+check('导出契约', () => { assert.equal(name, 'zh-yayan'); assert.deepEqual(inject, ['systemPrompt', 'llm']); assert.equal(VERSION, '1.2.4'); assert.equal(DEFAULT_TRAILING_NEUTRAL, 'auto'); assert.equal(typeof apply, 'function'); assert.equal(pkg.name, 'zh-yayan'); });
 check('文本：STRONG/TRAILING/CORRECTION 均含关键判据且长度合理', () => {
   assert.ok(STRONG_TEXT.includes('reasoning'));
   assert.ok(STRONG_TEXT.includes('全程')); assert.ok(STRONG_TEXT.includes('起句') && STRONG_TEXT.includes('收尾'));
   assert.ok(STRONG_TEXT.includes('简体中文'));
+  assert.ok(STRONG_TEXT.includes('不得用英文短句起句、过渡或总结'), '1.2.4 恢复显式禁止英文短句');
+  assert.ok(STRONG_TEXT.includes('发现自己在用英文，立即改回中文'));
   assert.ok(!STRONG_TEXT.includes('Let me check'), '不再保留英文短句示例');
-  assert.ok(STRONG_TEXT.length <= 60, 'strong len=' + STRONG_TEXT.length);
+  assert.ok(STRONG_TEXT.length <= 85, 'strong len=' + STRONG_TEXT.length);
   assert.ok(TRAILING_TEXT.includes('全程用简体中文')); assert.ok(TRAILING_TEXT.includes('reasoning'));
   assert.ok(TRAILING_TEXT_SHORT.includes('全程用简体中文')); assert.ok(TRAILING_TEXT_SHORT.includes('收尾'));
   assert.ok(TRAILING_TEXT_SHORT.length <= 40, 'short len=' + TRAILING_TEXT_SHORT.length);
@@ -114,11 +116,12 @@ function makeCtx() {
   return { ctx, reg };
 }
 const SYSTEM_BASE = 'SYS_BASE';
-const baseOpts = (over = {}) => ({ provider: 'lo', model: 'deepseek-flash', sessionId: 'sess-1', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }], tools: [], system: SYSTEM_BASE, ...over });
+const baseOpts = (over = {}) => ({ provider: 'lo', model: 'deepseek-flash', sessionId: 'sess-1', messages: [{ role: 'system', content: [{ type: 'text', text: SYSTEM_BASE }], source: { kind: 'system-prompt' } }, { role: 'user', content: [{ type: 'text', text: 'hi' }] }], tools: [], ...over });
 const reminderOf = (stream) => {
-  assert.equal(typeof stream?.system, 'string');
-  assert.ok(stream.system.startsWith(SYSTEM_BASE + '\n'), 'system 尾部未追加提醒');
-  return stream.system.slice(SYSTEM_BASE.length + 1);
+  assert.equal(Array.isArray(stream?.messages), true, 'messages 应为数组');
+  const last = stream.messages[stream.messages.length - 1];
+  assert.equal(last?.role, 'system', '1.2.4 末尾提醒应是临时 system 消息');
+  return (last.content || []).map((b) => b && b.type === 'text' ? b.text : '').join('');
 };
 const NEXT = { nextSentinel: true };
 
@@ -128,26 +131,29 @@ check('apply：只注册 section zh-yayan:strong@10250，不注册任何 context
   assert.equal(reg.sections[0].name, 'zh-yayan:strong'); assert.equal(reg.sections[0].order, 10250); assert.equal(typeof reg.sections[0].text, 'function'); assert.equal(reg.sections[0].text(), STRONG_TEXT);
   assert.equal(reg.handlers['llm/stream'] !== undefined, true); assert.equal(reg.handlers['session/event'] !== undefined, true);
 });
-check('apply：llm/stream 把临时提醒追加到克隆 system 末尾，不改 messages/原 options，返回 mock stream', () => {
+check('apply：llm/stream 在克隆 messages 末尾追加临时 system 提醒，不改原 messages/原 options，返回 mock stream', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, {});
   const opts = baseOpts();
   const out = reg.handlers['llm/stream'](opts, () => NEXT);
   assert.notEqual(out, NEXT); assert.equal(reg.lastStream !== undefined, true);
   const clone = reg.lastStream;
   assert.equal(clone[ZH_SKIP], true);
-  assert.equal(opts.messages.length, 1, '原对象消息数不变');
-  assert.equal(clone.messages.length, 1, '不再向 messages 追加 user 消息');
-  assert.equal(clone.messages, opts.messages);
-  assert.equal(opts.system, SYSTEM_BASE, '原 system 不变');
+  assert.equal(opts.messages.length, 2, '原对象消息数不变');
+  assert.equal(clone.messages.length, 3, '克隆 messages 末尾追加一条临时 system 提醒');
+  assert.notEqual(clone.messages, opts.messages);
+  assert.equal(opts.system, undefined, '原始 options 无 system 字段（DSH 0.4.0 主循环）');
   assert.equal(reminderOf(clone), TRAILING_TEXT_SHORT);
   assert.equal(clone.messages[0], opts.messages[0]);
+  assert.equal(clone.messages[2].source?.kind, 'system-prompt');
+  assert.equal(typeof clone.messages[2].id, 'string');
   assert.equal(reg.done, undefined);
 });
-check('apply：原始 system 为空时也能追加提醒；仍不产生 user 消息', () => {
+check('apply：原始 messages 无 system 消息时也能追加提醒；仍不产生 user 消息', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, {});
-  reg.handlers['llm/stream'](baseOpts({ system: undefined }), () => NEXT);
-  assert.equal(reg.lastStream.system, TRAILING_TEXT_SHORT);
-  assert.equal(reg.lastStream.messages.length, 1);
+  reg.handlers['llm/stream'](baseOpts({ messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }], system: undefined }), () => NEXT);
+  assert.equal(reg.lastStream.system, undefined);
+  assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
+  assert.equal(reg.lastStream.messages.length, 2);
 });
 check('apply：上一步英文 → 临时提醒附带【语言纠正】；其余状态机照旧', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'short' });
@@ -160,6 +166,11 @@ check('apply：上一步英文 → 临时提醒附带【语言纠正】；其余
   reg.handlers['session/event']({ id: 'sess-1' }, am(EN)); // steps=1
   reg.handlers['llm/stream'](baseOpts(), () => NEXT);
   assert.equal(reminderOf(reg.lastStream), TRAILING_TEXT_SHORT);
+});
+check('apply：messages 非法 → fail-open next()', () => {
+  const { ctx, reg } = makeCtx(); apply(ctx, {});
+  let n = 0; const out = reg.handlers['llm/stream'](baseOpts({ messages: undefined }), () => { n += 1; return NEXT; });
+  assert.equal(out, NEXT); assert.equal(n, 1);
 });
 check('apply：辅助调用(purpose)/无 sessionId/带 ZH_SKIP/跳过处理 → 原样 next()', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, {});
@@ -227,7 +238,7 @@ check("trailingNeutral:'off'（模式 2）→ 中文期不注入（next 原请�
   const out = reg.handlers['llm/stream'](baseOpts(), next);
   assert.notEqual(out, NEXT);
   assert.equal(reminderOf(reg.lastStream), CORRECTION_TEXT);
-  assert.equal(reg.lastStream.messages.length, 1);
+  assert.equal(reg.lastStream.messages.length, 3);
 });
 check('trailingNeutral 非法的值 → 回退默认 auto（首步锚文本与 short 相同）', () => {
   const { ctx, reg } = makeCtx(); apply(ctx, { trailingNeutral: 'weird' });

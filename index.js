@@ -1,16 +1,19 @@
 /**
- * dsh-zh-yayan 1.2.3 — 固定 system 强段落 + llm/stream 请求级 system 尾部临时提醒（不改 messages，不进 session/UI/历史）+ 按需【语言纠正】；默认 auto 自适应策略。
+ * dsh-zh-yayan 1.2.4 — 固定 system 强段落 + llm/stream 在请求 messages 末尾临时追加 system 提醒（不改原请求、不进 session/UI/历史）+ 按需【语言纠正】；默认 auto 自适应策略。
  *
  * 结构：
- *   - 固定层：system section zh-yayan:strong@10250（压缩强段落 STRONG_TEXT，52 字，≈38 tokens/请求，固定不变）。
- *   - 临时层：在 `llm/stream` waterfall 中克隆主循环请求，把短锚/纠正临时追加到 clone.system 末尾（不改 messages，不追加 user 消息）：
+ *   - 固定层：system section zh-yayan:strong@10250（强段落 STRONG_TEXT，恢复显式禁止英文短句的约束，固定不变）。
+ *   - 临时层：在 `llm/stream` waterfall 中克隆主循环请求，把短锚/纠正作为一条临时 system 消息追加到 clone.messages 末尾：
  *       trailingNeutral='auto'（默认）→ 每轮首个请求 / 稳定期每 N 步短锚；DRIFT 期每步 CORRECTION_TEXT
  *       trailingNeutral='short'        → 每请求 TRAILING_TEXT_SHORT（28 字 ≈18 tokens）
  *       trailingNeutral='full'         → 每请求 TRAILING_TEXT（59 字 ≈46 tokens）
  *       trailingNeutral='off'          → 中文期不贴；仅需纠正时贴 CORRECTION_TEXT
  *       需纠正时再追加 CORRECTION_TEXT（【语言纠正】56 字 ≈44 tokens）
  *     然后 ctx.llm.stream(clone)；原请求对象（冻结）与 session 日志完全不动。
- *     不再使用 systemPrompt.context（不产生 runtime-context 快照、不落盘、不进 UI、不累积历史）；本发布版起也不再作为 user 消息进入对话上下文，避免模型把提醒当用户输入复述。
+ *     不再使用 systemPrompt.context（不产生 runtime-context 快照、不落盘、不进 UI、不累积历史）；也不再作为 user 消息进入对话上下文。
+ *     DSH 0.4.0 的 pi-ai 适配器只把开头 system 消息并入 systemPrompt，并把 options.system 拼到 systemPrompt 最前面；
+ *     因此 1.2.3 写 options.system 实际落在系统提示开头，约束力显著下降。1.2.4 改为在 messages 末尾追加 system 消息：
+ *     支持 mid-conversation system 的模型收到原生尾部 system；不支持的模型由适配器转为尾部 <system-reminder>，接近旧版末尾提醒的强度。
  *   - 策略：ctx.on('session/event') 喂 per-session tracker；auto 使用 detector V4（自然语言清洗 + 句级/尾部取证 + hard/soft + 低置信度 hold），
  *       stable/watch/drift/recover 状态机；每轮首步锚；用户明确要求英文时暂停 auto；short/full/off 保留 detector v2 与每 turn maxPerTurn 上限。
  *   - 防重入：克隆请求打 Symbol.for('dsh.zh-yayan.injectSkip') + AsyncLocalStorage；其它 llm/stream 监听器应据此跳过。
@@ -22,20 +25,21 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import z from '@deepseek-ai/schemastery';
 
 export const name = 'zh-yayan';
 export const inject = ['systemPrompt', 'llm'];
-export const VERSION = '1.2.3';
+export const VERSION = '1.2.4';
 
 /** 克隆请求上的防重入标记（其它插件据此跳过二次处理/统计）。 */
 export const ZH_SKIP = Symbol.for('dsh.zh-yayan.injectSkip');
 
-/** 固定层：system prompt 尾部压缩强段落（压缩版：保留「全程/起句/收尾」，去掉英文短句示例与重复自检句）。 */
+/** 固定层：system prompt 尾部强段落（1.2.4 恢复显式禁止英文短句起句/过渡/总结与立即改回中文）。 */
 export const STRONG_TEXT =
-  '【思考语言】reasoning 全程（含起句与收尾）用简体中文；工具输出、代码、路径、标识符可保留原文。';
+  '【思考语言】reasoning 全程（含起句与收尾）用简体中文；不得用英文短句起句、过渡或总结；工具输出、代码、路径、标识符可保留原文；发现自己在用英文，立即改回中文。';
 
 /** 每请求临时追加的简短强提醒（中性版，≈46 tokens）。 */
 export const TRAILING_TEXT =
@@ -59,7 +63,7 @@ export const DEFAULT_TRAILING_NEUTRAL = 'auto';
  * 其它键（traceFile / hotReloadTag / 文本覆盖）不属于 live preference，留在 patch 里。
  */
 export const Config = z.object({
-  trailingReminder: z.union(['stream', 'off']).default('stream').volatile().description('llm/stream 尾部临时提醒：stream=启用；off=关闭（只保留 system 强段落）'),
+  trailingReminder: z.union(['stream', 'off']).default('stream').volatile().description('llm/stream 临时提醒：stream=启用（在请求 messages 末尾追加临时 system 提醒）；off=关闭（只保留 system 强段落）'),
   trailingNeutral: z.union(['auto', 'short', 'full', 'off']).default('auto').volatile().description('中性便签模式：auto=自适应（默认）；short=压缩版；full=完整版；off=仅英文时纠正'),
   maxPerTurn: z.number().default(3).volatile().description('每轮最多追加【语言纠正】次数'),
   stableAnchorEvery: z.number().default(3).volatile().description('自适应模式稳定期的锚点间隔（步）；0 表示关闭周期锚（仍保留每轮首步锚）'),
@@ -563,7 +567,7 @@ export function apply(ctx, config = {}) {
     }
   } catch (error) { debug('[zh-yayan] session/event 监听失败', { error: String(error?.message ?? error) }); }
 
-  // ── llm/stream：请求级 system 尾部临时提醒（不改 messages，不进 session / UI / 历史）──────
+  // ── llm/stream：在克隆请求 messages 末尾追加临时 system 提醒（不改原请求与 session 日志）──────
   {
     const handler = (options, next) => {
       try {
@@ -592,11 +596,20 @@ export function apply(ctx, config = {}) {
         } else if (corrective) text = neutralText ? neutralText + '\n' + correctionText : correctionText;
         else if (neutralText) text = neutralText;
         if (!text) return next();
-        // 本发布版：临时提醒只追加到请求级 system 末尾，不再作为 user 消息进入 messages；
-        // 这样模型不会把它当作用户输入来回应，也不会在会话/思考中表现为“用户消息”。
-        const system = typeof options.system === 'string' ? options.system : '';
+        // 1.2.4：临时提醒作为一条临时 system 消息追加到克隆请求的 messages 末尾。
+        // DSH 0.4.0 的主循环请求没有 options.system（系统提示在 messages 开头的 system 消息里），
+        // 而 pi-ai 适配器会把 options.system 拼到 systemPrompt 最前面，起不到“末尾提醒”的作用。
+        // 克隆 messages 不动原请求；该消息不写入 session 日志/UI/历史。
+        if (!Array.isArray(options.messages)) return next();
+        const messages = options.messages.slice();
+        messages.push({
+          role: 'system',
+          id: `zh-yayan-reminder-${randomUUID()}`,
+          content: [{ type: 'text', text }],
+          source: { kind: 'system-prompt' },
+        });
         const clone = Object.assign({}, options);
-        clone.system = system ? `${system}\n${text}` : text;
+        clone.messages = messages;
         clone[ZH_SKIP] = true;
         let stream;
         try { stream = als.run({ skip: true }, () => llm.stream(clone)); } catch (error) {

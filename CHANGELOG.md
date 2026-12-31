@@ -4,6 +4,25 @@
 
 **1.0.0 是本仓库的市场首发版本。** 开发期曾打过 2.x / 3.x 快照 tag（一天内多次迭代），它们从未对外发布，对应的 tag 与 Release 已删除归档；旧 commit 仍保留在 git 历史中，本文件以附录形式保留其记录。对外只认 1.0.0 及之后的正式版本。
 
+## [1.2.4] - 2026-12-31
+
+### Fixed / 修复
+- 修正 1.2.3 的提示词注入通道回归（真实会话 `session-d8645b9d-716c-44f2-8101-55a236398af6` 暴露）：`llm/stream` 的短锚/【语言纠正】不再写入 `clone.system`（原意是“请求级 system 末尾”，但 DSH 0.4.0 主循环没有 `options.system`、系统提示在 `messages` 开头的 system 消息里，pi-ai 的 `splitSystemPrompt()` 又把 `options.system` 拼到 `systemPrompt` **最前面**），改为在克隆请求的 `messages` 末尾追加一条临时 `system` 消息。支持 mid-conversation system 的模型收到原生尾部 system；不支持的模型（如本机 `deepseek-flash`）由适配器转为末尾 `<system-reminder>`。仍不改原请求、不产生 user 消息、不写入 session/UI/历史。
+- 恢复固定强段显式约束：把 1.2.3 压缩时去掉的“不得用英文短句起句、过渡或总结”“发现自己在用英文，立即改回中文”加回（`STRONG_TEXT` 52 → 84 字，插件估算 38 → 67 tokens/请求）。保留 1.2.3 的 `isExplicitEnglishRequest` 修复，以及“`englishRequested` 只由真人 `user/message` 更新”的逻辑。
+- 真实会话回归证据：1.2.3 重载后 `d8645b9d` 的英文 reasoning 步从 5%（2/38）升到 18%（30/170），T26/T27 达 36%/60%；同期 `94ebc` 从 5% 升到 43%。按 1.2.3 的 `detectV4`/tracker 重放 16:50–16:52，每一步的下一请求本应 `correct`，实际仍英文。根因与数据见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
+
+### Changed / 变更
+- 注入断言与自测更新：由“追加到 `clone.system` 尾部”改为“在克隆 `messages` 末尾追加临时 `system` 消息”；自测 51 项（新增 `messages` 非法时 fail-open、强段显式规则断言）。设置面板 tag 改为“默认 · 1.2.4 修复”，注入说明、强段成本（38 → 67 tokens/请求）与 README 成本表同步（auto 中文期 ≈73、short ≈85、full ≈113、off 67；100 步稳定中文总量 ≈7.3K）。
+- README/CHANGELOG 记录 1.2.4 隔离验证与限制。
+
+### Verified / 验证
+- selftest **51 passed / 0 failed**。
+- 隔离 eval（DSH 0.4.0-rc.2 + `deepseek-flash`，high reasoning；`default-cn` ×3 + `task-long` ×3，每臂，共 12 次）：全部输出正确 KEY。旧臂（1.2.3 行为：`clone.system` + 52 字强段）在 38 个有效 reasoning 步中有 2 步英文（长任务首步，随后被纠正）；新臂（`messages` 末尾 system + 84 字强段）44 个有效 reasoning 步全部中文。样本小且两臂强段文本同时变化，不能作统计显著结论；新通道在真实 DSH 适配器上成功注入且无退化。详见 [docs/prompt-injection-fix.md](docs/prompt-injection-fix.md)。
+
+### Compatibility / 兼容性
+- 运行要求不变：DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15`。
+- 1.2.3 用户建议升级到 1.2.4；配置项与默认值不变（`trailingNeutral: auto`、`trailingReminder: stream`）。
+
 ## [1.2.3] - 2026-12-31
 
 ### Added / 新增
@@ -26,6 +45,7 @@
 
 ### Compatibility / 兼容性
 - 运行要求 DSH `>=0.3.0-rc.3 <0.5.0-0`、Node `>=22.15` 不变；`detectV3` 仍导出但 auto 不再使用。
+- 已知问题：1.2.3 的 `clone.system` 注入在 DSH 0.4.0 实际落在 `systemPrompt` 开头，导致语言纠正变弱；已在 1.2.4 修复。
 - 本版本为 1.2.3 正式发布；发布与 tag 状态以 npm registry 和 GitHub Releases 为准。
 
 ## [1.2.2] - 2026-12-30

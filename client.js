@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     const MODE_ORDER = ['auto', 'short', 'full', 'off'];
     const MODES = {
       auto: {
-        title: 'auto · 自适应', tag: '默认 · 1.2.3 增强', tagClass: ' brand',
+        title: 'auto · 自适应', tag: '默认 · 1.2.4 修复', tagClass: ' brand',
         desc: '每轮首步 + 稳定期短锚；尾部英文会更快发现；中英混合或尾部英文出现后，下一步起每步纠正，连续 2 步高置信度中文后退出。',
         meta: ['默认', '锚点 18 / 纠正 44'],
         tokens: '锚点 18 / 纠正 44', tokensSub: '按需触发',
@@ -284,7 +284,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'zy-rule-box' },
                 h('div', { className: 'zy-rule-head' }, h('span', null, '会怎样发生'), h('span', null, mode === 'auto' ? '下一步 / 每步' : (mode === 'off' ? '下一步' : '每请求'))),
                 h('ul', { className: 'zy-rule-list' }, info.rules.map(x => h('li', { key: x }, x)))),
-              h('p', { className: 'zy-footnote' }, '固定 system 强段约 38 tokens / 请求，所有模式相同；以上为便签增量。'))),
+              h('p', { className: 'zy-footnote' }, '固定 system 强段约 67 tokens / 请求，所有模式相同；以上为便签增量。'))),
           h('section', { className: 'zy-card zy-tips' },
             h('h3', null, '说明'),
             h('p', null, '「保存」写回当前 profile 的插件配置；「放弃」恢复上次保存值。热偏好修改后无需重启。')));
@@ -295,7 +295,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'zy-row' },
               h('div', { className: 'zy-row-info' },
                 h('span', { className: 'zy-row-title' }, '尾部临时提醒通道'),
-                h('span', { className: 'zy-row-desc' }, '打开时，每次请求只在 llm/stream 的 system 末尾临时追加提醒；不改 messages，不落盘、不进 UI、不累积历史。')),
+                h('span', { className: 'zy-row-desc' }, '打开时，每次请求只在 llm/stream 给克隆的 messages 末尾临时追加一条 system 提醒；原请求不变，不落盘、不进 UI、不累积历史。')),
               h('div', { className: 'zy-row-control' },
                 h('div', { className: 'zy-seg', role: 'group', 'aria-label': '尾部临时提醒通道' },
                   h('button', { type: 'button', 'aria-pressed': String(draft.trailingReminder === 'stream'), disabled: !writable || busy, onClick: () => update('trailingReminder', 'stream') }, 'stream · 启用'),
@@ -309,7 +309,7 @@ window.__ModuleLoader__.load({
 
         return h('div', { className: 'zy-panel' },
           h('style', null, CSS),
-          h('p', { className: 'zy-note' }, '修改后点「保存」生效：写入 Host 的 volatile 热偏好，无需重启。提示便签只在请求时临时注入，不进入会话历史或界面。'),
+          h('p', { className: 'zy-note' }, '修改后点「保存」生效：写入 Host 的 volatile 热偏好，无需重启。提示便签仅在请求时临时追加到 messages 末尾，不进入会话历史或界面。'),
           h('div', { className: 'zy-grid' },
             h('div', { className: 'zy-stack' },
               h('section', { className: 'zy-card' },
